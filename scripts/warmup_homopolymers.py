@@ -9,7 +9,7 @@ amplicon. Runs are always reported with their full genomic coordinates, and
 runs cut by an amplicon border are marked "partial".
 
 Outputs, in --out:
-  homopolymers_ranked.tsv      all qualifying runs, longest first
+  homopolymers_ranked.tsv      all qualifying runs, longest genomic length first
   homopolymers_edge_short.tsv  runs of >= MIN_LEN with < MIN_LEN bases inside
   homopolymer_hotspots.bed     candidate +/-1 and +/-2 nt indels at complete
                                runs, in the REF/OBS/ANCHOR hotspot format
@@ -118,12 +118,12 @@ def chrom_key(chrom):
 
 
 def rank(runs):
-    """Sort by bases inside the panel; runs of equal length share a rank."""
-    runs.sort(key=lambda r: (-r["length_in_panel"], -r["length"],
+    """Sort by full genomic length; runs of equal length share a rank."""
+    runs.sort(key=lambda r: (-r["length"],
                              chrom_key(r["chrom"]), r["start"]))
-    lengths = sorted({r["length_in_panel"] for r in runs}, reverse=True)
+    lengths = sorted({r["length"] for r in runs}, reverse=True)
     for run in runs:
-        run["rank"] = lengths.index(run["length_in_panel"]) + 1
+        run["rank"] = lengths.index(run["length"]) + 1
     return runs
 
 
