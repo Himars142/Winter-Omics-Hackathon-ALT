@@ -88,10 +88,16 @@ class Model(unittest.TestCase):
 
 class Labels(unittest.TestCase):
     def label(self, group, af, carriers=0, gnomad=None, noisy=False, hot=False,
-              status=None, haploid=False):
+              status=None, haploid=False, tested=15):
         status = status or ("absent" if gnomad is None else "pass")
         return h.label_call(group, h.af_band(af, haploid), af, carriers, gnomad, noisy,
-                            hot, status)[:2]
+                            hot, status, blood_tested=tested)[:2]
+
+    def test_insufficient_controls(self):
+        for n in (0, 14):
+            self.assertEqual(self.label("tumor", .15, hot=True, tested=n),
+                             ("insufficient_blood_coverage", "low"))
+        self.assertEqual(self.label("tumor", .15, tested=15)[0], "likely_somatic")
 
     def test_decision_table(self):
         self.assertEqual(self.label("blood", .48), ("germline_het", "high"))
@@ -107,6 +113,20 @@ class Labels(unittest.TestCase):
         self.assertEqual(self.label("tumor", .15, status="not_checked"),
                          ("likely_somatic", "low"))
         self.assertEqual(self.label("tumor", .5, haploid=True)[0], "anomalous_haploid")
+
+
+class Report(unittest.TestCase):
+    def test_no_usable_short_runs(self):
+        import pandas as pd
+        import tempfile
+        from s08_report import fig_base, drivers
+        stats = pd.DataFrame({"length": [4, 8], "base": ["A", "C"],
+                              "noise_mean": [np.nan, .1]})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "base.png"
+            fig_base(stats, path)
+            self.assertFalse(path.exists())
+        self.assertIsNone(drivers(stats.iloc[:1])[0])
 
 
 class ExternalVariants(unittest.TestCase):

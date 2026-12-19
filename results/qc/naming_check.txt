@@ -1,0 +1,7 @@
+reference contigs: 25 (e.g. chr1, chr2, chr3)
+panel: 210 rows, 0 renamed, 0 on contigs missing from the reference, 0 past a contig end
+panel: chrX/chrY rows = none
+CHPv2 hotspots: 2855 rows, 0 renamed, 0 on contigs missing from the reference, 0 past a contig end
+CHPv2 hotspots: chrX/chrY rows = none
+samples: 29 blood, 38 tumor
+VERDICT: names consistent

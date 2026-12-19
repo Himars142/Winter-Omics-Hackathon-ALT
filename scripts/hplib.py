@@ -43,6 +43,7 @@ CARRIER_AF = 0.30    # alt fraction that marks a "carrier-like" sample ...
 CARRIER_EXCESS = 0.20   # ... if it is also this far above the site's baseline
 MIN_FIT_SAMPLES = 15    # fewer usable samples -> fall back to a broader model
 HIGH_NOISE = 0.20    # sites with a higher median noise: calls are low confidence
+MIN_BLOOD_TESTED = 15  # minimum callable controls for a tumour-only inference
 GNOMAD_COMMON = 1e-3
 GNOMAD_RARE = 1e-4
 
@@ -347,7 +348,7 @@ def af_band(af, haploid=False):
 
 
 def label_call(group, band, af, blood_germline_carriers, gnomad_af,
-               noisy_site, hotspot_exact, gnomad_status="absent"):
+               noisy_site, hotspot_exact, gnomad_status="absent", *, blood_tested):
     """Decision table for ONE significant allele. Returns (label, confidence, why).
 
     group                 'blood' or 'tumor'
@@ -389,6 +390,9 @@ def label_call(group, band, af, blood_germline_carriers, gnomad_af,
     if gnomad_status == "filtered_only" or (
             gnomad_af is not None and gnomad_af >= GNOMAD_RARE):
         return "uncertain_population_evidence", "low", "; ".join(why)
+    if blood_tested < MIN_BLOOD_TESTED:
+        return "insufficient_blood_coverage", "low", (
+            f"only {blood_tested} callable blood samples; " + "; ".join(why))
     conf = "high" if (hotspot_exact and af >= 0.05) else ("low" if af < 0.05 else "medium")
     if gnomad_status == "not_checked":
         conf = "low"

@@ -129,7 +129,8 @@ def main():
         label, conf, why = label_call(
             r.group, r.band, r.af, carriers,
             None if pd.isna(g.gnomad_af_pass) else g.gnomad_af_pass,
-            key in noisy or r.hp_id in high, key in exact, g.gnomad_status)
+            key in noisy or r.hp_id in high, key in exact, g.gnomad_status,
+            blood_tested=int(tested.get(key, 0)))
         if r.hp_id in high:
             conf, why = "low", why + "; site noise >= 20%"
         labels.append((label, conf, why))
@@ -159,6 +160,7 @@ def main():
             "alt_fwd_share": c["alt_fwd"].sum() / c["alt"].sum(), "q_max": c["q"].max(),
             "noise_mu": c["mu"].iloc[0], "noise_source": c["source"].iloc[0],
             "confidence": "/".join(sorted(set(c["confidence"]))),
+            "blood_tested": int(tested.get((hp, delta), 0)),
             "blood_germline_carriers": int(germ.get((hp, delta), 0)),
             "blood_offband": int(off.get((hp, delta), 0)),
             "gnomad_status": g.gnomad_status, "gnomad_af_pass": g.gnomad_af_pass,
@@ -203,7 +205,7 @@ def main():
                 row[f"model_source_{group}"] = p["source"]
             for group, label in (("blood", "germline_het"), ("blood", "germline_hom"),
                                  ("tumor", "germline_het"), ("tumor", "germline_hom"),
-                                 ("tumor", "likely_somatic")):
+                                 ("tumor", "likely_somatic"), ("tumor", "insufficient_blood_coverage")):
                 row[f"n_{group}_{label}"] = n_label.get((hp, delta, group, label), 0)
             row["gnomad_status"], row["gnomad_af_pass"] = g.gnomad_status, g.gnomad_af_pass
             row["chpv2_same_allele"] = ",".join(sorted(exact.get((hp, delta), []))) or "."

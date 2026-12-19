@@ -28,13 +28,22 @@ nohup bash run.sh > /dev/null 2>&1 &     # log: $WORK_DIR/logs/run.log
 bash run.sh status
 ```
 
+Each run reads the FASTQs to verify checksums, including when all steps are marked done.
+The first run after upgrading rebuilds BAMs and counts without a matching private manifest.
+After changing FASTQs, use `bash run.sh` to rebuild all dependent outputs.
+A failed step and later steps remain pending. Ignore old output files until their steps finish.
+
+Full runs stop if sample counts differ from 29 blood and 38 tumour. Check the dataset first.
+For a separately confirmed cohort, set `EXPECTED_BLOOD` and `EXPECTED_TUMOR` in `config.env`
+and update the study description to match.
+
 Alignment takes longest. After an interruption start `bash run.sh` again.
 
 ## 4. Check before trusting the results
 
 | Look at | Expect | If not |
 |---|---|---|
-| `results/qc/naming_check.txt` | `names consistent`, 42 blood + 38 tumor, no chrX/chrY | fix the inputs |
+| `results/qc/naming_check.txt` | `names consistent`, 29 blood + 38 tumor, no chrX/chrY | fix the inputs |
 | output of step `homopolymers` | 407 main, 41 edge exceptions (22 cut, 19 too close) | wrong panel BED or reference |
 | `results/qc/primer_check.txt` | BED is insert-only | if it says the BED contains primers: tell the mentor, edge homopolymers are unreliable |
 | `results/qc/sample_qc_summary.tsv` | `fwd_frac` near 0.5, most sites callable | if reads come from one strand only, the both-strands rule rejects everything: report it |

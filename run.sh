@@ -17,6 +17,7 @@ export WORK_DIR="${WORK_DIR:-$REPO/work}"          # BAMs, index, per-patient ta
 export RESULTS_DIR="${RESULTS_DIR:-$REPO/results}" # cohort-level outputs only
 export THREADS="${THREADS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 SMOKE="${SMOKE:-0}"
+export EXPECTED_BLOOD="${EXPECTED_BLOOD:-29}" EXPECTED_TUMOR="${EXPECTED_TUMOR:-38}"
 SHARED="$WORK_DIR/shared"                          # unpacked data + bwa index (smoke and real runs)
 if [ "$SMOKE" = 1 ]; then
   WORK_DIR="$WORK_DIR/smoke"; RESULTS_DIR="$WORK_DIR/results"
@@ -59,14 +60,11 @@ step_data() {
     mv "$SHARED/data.part" "$SHARED/data"
     locate || die "hg19.fasta is not in the archive"
   fi
-  [ -s "$REF.fai" ] || samtools faidx "$REF"
-  "$PY" "$REPO/scripts/s00_prepare.py" --data "$SRC" --reference "$REF" \
+  local options=()
+  if [ "$SMOKE" = 1 ]; then options+=(--smoke); fi
+  "$PY" "$REPO/scripts/s00_prepare.py" --resume "${options[@]}" --data "$SRC" --reference "$REF" \
     --panel "$(bed OncoPanel_Hotspot_210_Designed.bed)" \
     --hotspots "$(bed hotspot_region_Ion_AmpliSeq_CHPv2_Hotspots.bed)"
-  if [ "$SMOKE" = 1 ]; then    # header + 2 blood + 2 tumour
-    awk -F'\t' 'NR==1 || ++n[$2]<=2' "$WORK_DIR/samples.tsv" > "$WORK_DIR/samples.tmp"
-    mv "$WORK_DIR/samples.tmp" "$WORK_DIR/samples.tsv"
-  fi
 }
 
 # bwa index: single-threaded, about 1-1.5 h, ~5 GB RAM; needed once
@@ -148,22 +146,41 @@ need() { # should step $1 run, given the requested steps $2...?
   local s=$1; shift
   if [ $# -gt 0 ]; then [[ " $* " == *" $s "* ]]; else [ ! -f "$DONE/$s" ]; fi
 }
+invalidate_from() {
+  local later hit=0
+  for later in "${STEPS[@]}"; do
+    if [ "$later" = "$1" ]; then hit=1; fi
+    if [ "$hit" = 1 ]; then rm -f "$DONE/$later"; fi
+  done
+}
+
+# Verify inputs even on a fully cached run. A new manifest clears all markers.
+if need data "$@"; then invalidate_from data; fi
+step_data
+if [ ! -f "$DONE/data" ]; then
+  date '+%F %T' > "$DONE/data"
+fi
 for s in "${STEPS[@]}"; do
+  if [ "$s" = data ]; then continue; fi
   if ! need "$s" "$@"; then
     log "skip $s"
     continue
   fi
-  case "$s" in homopolymers|index|align) locate || step_data ;; esac
-  [ "$s" = align ] && step_index
+  case "$s" in
+    primers|count) required=align ;;
+    cohort) required=count ;;
+    call) required=cohort ;;
+    report) required=call ;;
+    *) required="" ;;
+  esac
+  if [ -n "$required" ] && [ ! -f "$DONE/$required" ]; then
+    die "$s requires a completed $required step. Run bash run.sh to resume."
+  fi
+  invalidate_from "$s"
+  if [ "$s" = align ]; then step_index; fi
   if [ "$s" = count ] && [ $# -gt 0 ]; then rm -rf "$WORK_DIR/counts"; fi
   log "START $s"
   "step_$s"
   date '+%F %T' > "$DONE/$s"
-  # everything after a re-run step is stale
-  hit=0
-  for later in "${STEPS[@]}"; do
-    [ $hit = 1 ] && rm -f "$DONE/$later"
-    [ "$later" = "$s" ] && hit=1
-  done
   log "END $s"
 done

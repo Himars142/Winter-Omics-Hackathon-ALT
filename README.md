@@ -2,7 +2,7 @@
 
 Which homopolymers (runs of 4 or more identical bases) of a 210-amplicon cancer panel are
 unstable on Ion Torrent, and which length changes are real variants rather than
-sequencing noise? Cohort: 42 blood samples and 38 tumours from different people,
+sequencing noise? Cohort: 29 blood samples and 38 tumours from different people,
 with no matched pairs. Reference: hg19.
 
 ## Run

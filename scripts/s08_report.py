@@ -90,6 +90,8 @@ def fig_base(stats, path):
     part = stats[stats["length"].isin([4, 5, 6])]
     table = 100 * part.pivot_table(index="length", columns="base", values="noise_mean",
                                    aggfunc="median")
+    if table.empty:
+        return
     count = part.pivot_table(index="length", columns="base", values="noise_mean",
                              aggfunc="count")
     fig, axes = plt.subplots(1, len(table), figsize=(7.5, 2.8), sharey=True, squeeze=False)
@@ -111,9 +113,9 @@ def drivers(stats):
     """Log-linear model: what multiplies the noise? (ordinary least squares)"""
     d = stats.dropna(subset=["noise_mean"]).copy()
     d = d[d["noise_mean"] > 0]
-    d["gc"] = d.apply(flank_gc, axis=1)
     if len(d) < 30:
         return None, len(d), np.nan
+    d["gc"] = d.apply(flank_gc, axis=1)
     x = np.column_stack([np.ones(len(d)), d["length"].clip(upper=8) - 4,
                          d["base"].isin(["G", "C"]), (d["gc"] - .5) * 10,
                          d["edge_distance"].clip(upper=30) / 10]).astype(float)
@@ -143,6 +145,8 @@ def main():
     edge = pd.read_csv(args.results / "homopolymers/edge_exceptions.tsv", sep="\t")
     variants = pd.read_csv(args.results / "variants/variant_summary.tsv", sep="\t")
 
+    for figure in ("fig1_top_unstable.png", "fig2_noise_by_length.png", "fig3_noise_by_base.png"):
+        (out / figure).unlink(missing_ok=True)
     if stats["instability_rank"].notna().any():
         fig_top(stats, out / "fig1_top_unstable.png")
         fig_length(stats, out / "fig2_noise_by_length.png")
@@ -184,10 +188,11 @@ def main():
         md += [f"### {label}", "", markdown(part[[
             "gene", "hp_id", "delta", "group", "n_samples", "n_tested", "af_min", "af_median",
             "af_max", "alt_reads_min", "alt_fwd_share", "noise_mu", "confidence",
-            "blood_germline_carriers", "gnomad_status", "gnomad_af_pass",
+            "blood_tested", "blood_germline_carriers", "gnomad_status", "gnomad_af_pass",
             "chpv2_same_allele"]]), ""]
     if not len(variants):
         md += ["No variant passed the calling criteria.", ""]
+    md = [line for line in md if not line.startswith("![](") or (out / line[4:-1]).exists()]
     (out / "auto_summary.md").write_text("\n".join(md), encoding="utf-8", newline="\n")
     print(f"wrote {out / 'auto_summary.md'}")
 

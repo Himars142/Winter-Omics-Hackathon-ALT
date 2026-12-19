@@ -1,0 +1,3 @@
+samples used: {'blood': 5, 'tumor': 5}
+blood: 705456 reads, median 5' offset over amplicons -3 nt, 55.0% start at the border (+/-3), 43.6% beyond it, soft clip >= 5 nt: 5' 6.4%, 3' 11.4% -> reads trimmed to the insert; BED is insert-only
+tumor: 2324997 reads, median 5' offset over amplicons -4 nt, 57.1% start at the border (+/-3), 41.9% beyond it, soft clip >= 5 nt: 5' 1.8%, 3' 3.8% -> reads trimmed to the insert; BED is insert-only

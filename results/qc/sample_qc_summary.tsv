@@ -1,0 +1,9 @@
+group		count	mean	std	min	50%	max
+blood	median_depth	29	653.7	203.2	462	587	1379
+blood	frac_sites_callable	29	0.961	0.01538	0.9312	0.9656	0.9853
+blood	fwd_frac	29	0.4912	0.01103	0.4604	0.4907	0.5112
+blood	discordant	29	0.04088	0.001496	0.03723	0.04101	0.04409
+tumor	median_depth	38	1936	426.1	1008	1934	3323
+tumor	frac_sites_callable	38	0.9922	0.005344	0.973	0.9926	0.9975
+tumor	fwd_frac	38	0.4981	0.00358	0.4922	0.4983	0.5063
+tumor	discordant	38	0.02018	0.000879	0.01884	0.02008	0.02339

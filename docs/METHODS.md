@@ -5,7 +5,7 @@ any result was seen. There is no ground truth, so every rule has a stated reason
 
 ## Study design
 
-- The 80 samples are 80 people: 42 blood donors (female cancer patients, non-haematological)
+- The 67 samples are 67 people: 29 blood donors (female cancer patients, non-haematological)
   and 38 tumour donors (male). Equal barcode numbers do not mean the same person.
 - Blood is expected to hold germline variants only. It has two uses here: it shows which
   length alleles are inherited, and it exposes technical artefacts, because a low-fraction
@@ -15,6 +15,9 @@ any result was seen. There is no ground truth, so every rule has a stated reason
 
 ## 0. Input checks (`s00_prepare.py`)
 
+- Full runs require 29 blood and 38 tumour FASTQs by default. Smoke runs select two per group.
+  Before resuming, the pipeline compares FASTQ paths and SHA-256 digests with the private manifest.
+  Changed inputs invalidate the affected BAMs and counts and require fresh cohort results.
 - Contig names of the reference and both BEDs are compared. If one uses `chr1` and the other
   `1`, the BED copy is renamed, never the reference.
 - The panel has no chrX or chrY amplicon, so the sex difference between the groups does not
@@ -100,7 +103,7 @@ A length allele is real in a sample if all of these hold:
 |---|---|
 | 100+ informative reads | reliable fraction |
 | 20+ alt reads and allele fraction of 3% or more | task rule; below 3% Ion Torrent indels are not credible |
-| adjusted p (Benjamini-Hochberg) of 0.001 or less against the site's noise | about 400 x 4 x 80 = 130,000 tests, so correction is needed |
+| adjusted p (Benjamini-Hochberg) of 0.001 or less against the site's noise | up to 407 x 4 x 67 = 109,076 tests, so correction is needed |
 | 3+ alt reads on each strand, 10-90% of them forward | flow-signal errors often favour one strand |
 | not below 20% of a called neighbouring variant allele | reads of a true -1 allele also slip to -2 |
 
@@ -114,8 +117,12 @@ Labels:
 | tumour | other | germline in blood, or gnomAD 0.1%+ | `germline_offband` (inherited, shifted by copy-number change) |
 | tumour | other | noisy site | `noisy_site_unclassified` |
 | tumour | other | gnomAD 0.01-0.1%, or filtered record only | `uncertain_population_evidence` |
-| tumour | other | none of these | **`likely_somatic`** |
+| tumour | other | none of the above and fewer than 15 callable blood samples | `insufficient_blood_coverage` (low confidence) |
+| tumour | other | none of the above and at least 15 callable blood samples | **`likely_somatic`** |
 
+- A callable blood sample has at least 100 informative reads at this run. The new minimum of 15
+  uses the same sample count as the site model as a conservative heuristic. It has not been
+  validated as a cutoff for somatic origin. It applies only to otherwise likely somatic calls.
 - The 30-70% band is wider than for substitutions because slippage and amplification bias shift the
   fraction of length alleles.
 - A site is noisy if its median noise is 20% or more, or if at least 2 and at least 5% of blood samples

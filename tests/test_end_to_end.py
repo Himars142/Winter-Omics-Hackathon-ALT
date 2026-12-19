@@ -143,7 +143,8 @@ class EndToEnd(unittest.TestCase):
             "pos": A_START + 51, "ref": "AA", "alt": "A", "exome": None,
             "genome": {"ac": 900, "an": 30000, "filters": []}}]
         (repo / "resources/gnomad_cache.json").write_text(json.dumps(cache))
-        cls.env = dict(os.environ, DATA_DIR=posix(cls.tmp / "data"), THREADS="4",
+        cls.env = dict(os.environ, EXPECTED_BLOOD=str(BLOOD), EXPECTED_TUMOR=str(TUMOR),
+                       DATA_DIR=posix(cls.tmp / "data"), THREADS="4",
                        WORK_DIR=(cls.tmp / "work").as_posix(),
                        RESULTS_DIR=(cls.tmp / "results").as_posix(),
                        PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
@@ -215,6 +216,32 @@ class EndToEnd(unittest.TestCase):
         smoke = self.run_sh(SMOKE="1")
         self.assertEqual(smoke.returncode, 0, smoke.stdout[-3000:] + smoke.stderr)
         self.assertEqual(len(list((self.tmp / "work/smoke/counts").glob("*.tsv"))), 4)
+
+    def test_8_resume_after_failure_and_input_change(self):
+        work = self.tmp / "work"
+        failed = self.run_sh("count", SAMTOOLS="false")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse((work / ".done/count").exists())
+        self.assertFalse((work / ".done/report").exists())
+        retry = self.run_sh()
+        self.assertEqual(retry.returncode, 0, retry.stdout[-1000:])
+        self.assertIn("START count", retry.stdout)
+        read = next((self.tmp / "data/blood").glob("IonXpress_001*"))
+        original = read.read_bytes()
+        self.addCleanup(read.write_bytes, original)
+        read.write_bytes(original.replace(b"@r0|", b"@changed|", 1))
+        changed = self.run_sh("align")
+        self.assertEqual(changed.returncode, 0, changed.stdout)
+        self.assertIn("align B001", changed.stdout)
+        self.assertNotIn("align B002", changed.stdout)
+        self.assertFalse((work / "counts/B001.tsv").exists())
+        self.assertTrue((work / "counts/B002.tsv").exists())
+
+    def test_9_incomplete_cohort(self):
+        result = self.run_sh(EXPECTED_BLOOD="29", EXPECTED_TUMOR="38")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected 29 blood, 38 tumor", result.stdout)
+        self.assertFalse((self.tmp / "work/.done/data").exists())
 
 
 if __name__ == "__main__":
