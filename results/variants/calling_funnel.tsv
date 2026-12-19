@@ -1,0 +1,15 @@
+stage	observations
+sample x run pairs	27269
+tests: depth >= 100, four alleles each	106756
+at least one alternate read	56272
+adjusted p <= 0.001	71
+and >= 20 alternate reads, fraction >= 3%	53
+rejected: too few reads on one strand	31
+rejected: one strand within the peer range	12
+rejected: stutter of a neighbouring allele	0
+passing calls	10
+passing calls labelled likely_somatic	7
+passing calls labelled blood_lowaf_technical_or_mosaic	2
+passing calls labelled germline_het	1
+plain binomial instead: adjusted p <= 0.001	452
+plain binomial instead: and read and fraction limits	398

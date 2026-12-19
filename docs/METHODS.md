@@ -189,6 +189,14 @@ Run it after `call`: `python scripts/library_check.py`. It writes `results/qc/li
 - **Library quality.** Base quality, insertions, deletions and mismatches per 100 bases in a 10%
   sample of the on-panel reads, and the rank correlation of depth with the number of candidates.
 
+### Evidence table and figures (`evidence_figures.py`, optional)
+
+Run it after `call`: `python scripts/evidence_figures.py`. It changes no label. It writes
+`results/variants/calling_funnel.tsv` (observations left after each filter) and figures 4 and 5 in
+`results/report/`. The last rows of the table repeat the test with a plain binomial at the same
+adjusted means: 398 instead of 53 observations pass the significance, read and fraction limits.
+This shows the effect of modelling the variation between samples.
+
 ### Detailed labels and confidence
 
 | Sample | Allele fraction | Other evidence | Label |
