@@ -9,7 +9,7 @@ model b (strand): one row per homopolymer x read strand. ion torrent reads are s
                 to the read: base as read, context before/after the run in read order,
                 distance from the read start.
 
-each model is compared with a length-only baseline under grouped cv (by amplicon and by gene),
+each model is compared with a length and base baseline under grouped cv (by amplicon and by gene),
 with group-bootstrap 95% ci and a shuffled-label negative control.
 
 usage:
@@ -89,6 +89,8 @@ def strand_table(ds, flanks):
                 "rel_pos_read": (d_start + r.run_len / 2) / r.amp_len,
                 "amp_len": r.amp_len, "dist_nearest_hp4": r.dist_nearest_hp4,
                 "n_hp4_in_amp": r.n_hp4_in_amp, "pool": r.pool,
+                "rate_blood": getattr(r, f"rate_{strand}_blood", np.nan),
+                "rate_tumor": getattr(r, f"rate_{strand}_tumor", np.nan),
                 "y": y, "weight": r.weight / 2,
             })
     return pd.DataFrame(rows)
@@ -128,7 +130,7 @@ def make_lgbm(cols):
     return lgb.LGBMRegressor(
         n_estimators=300, learning_rate=0.03, num_leaves=6, max_depth=3,
         min_child_samples=15, subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
-        reg_lambda=5.0, monotone_constraints=mono, random_state=SEED, verbose=-1)
+        reg_lambda=5.0, monotone_constraints=mono, random_state=SEED, verbose=-1, n_jobs=1)
 
 
 def fit_lgbm(tr, te, num, cat):
@@ -152,19 +154,40 @@ def fit_len_only(tr, te, key):
     return np.array(out)
 
 
-def grouped_oof(data, group_col, num, cat, base_key, n_splits=5, y_col="y"):
-    d = data.rename(columns={y_col: "y"}) if y_col != "y" else data
-    gkf = GroupKFold(n_splits=min(n_splits, d[group_col].nunique()))
-    oof = {k: np.zeros(len(d)) for k in ("len_only", "ridge", "lgbm")}
-    for tr, te in gkf.split(d, groups=d[group_col]):
-        a, b = d.iloc[tr], d.iloc[te]
+def fold_targets(data, train_idx):
+    """Use only sites in the training fold to centre each group and orientation."""
+    rates = logit(data[["rate_blood", "rate_tumor"]])
+    train = rates.iloc[train_idx]
+    if "strand" in data:
+        centres = train.groupby(data.iloc[train_idx]["strand"]).median()
+        offsets = centres.loc[data["strand"]].set_axis(data.index)
+    else:
+        offsets = train.median()
+    y = (rates - offsets).mean(axis=1)
+    if not np.isfinite(y).all():
+        raise ValueError("Missing target or training reference in a validation fold")
+    return y.to_numpy()
+
+
+def folds(data, group_col, n_splits=5):
+    gkf = GroupKFold(n_splits=min(n_splits, data[group_col].nunique()))
+    for tr, te in gkf.split(data, groups=data[group_col]):
+        y = fold_targets(data, tr)
+        yield data.iloc[tr].assign(y=y[tr]), data.iloc[te].assign(y=y[te]), te
+
+
+def grouped_oof(data, group_col, num, cat, base_key, n_splits=5):
+    oof = {k: np.zeros(len(data)) for k in ("len_only", "ridge", "lgbm")}
+    target = np.empty(len(data))
+    for a, b, te in folds(data, group_col, n_splits):
+        target[te] = b["y"]
         oof["len_only"][te] = fit_len_only(a, b, base_key)
         oof["ridge"][te] = fit_ridge(a, b, num, cat)
         oof["lgbm"][te] = fit_lgbm(a, b, num, cat)
-    return oof
+    return oof, target
 
 
-def boot_ci(y, pred, groups, n=1000, seed=SEED):
+def boot_ci(y, pred, groups, n=1000, seed=SEED, comparator=None):
     """95% ci of spearman, resampling whole groups"""
     rng = np.random.default_rng(seed)
     idx_by_g = pd.Series(range(len(groups))).groupby(np.asarray(groups)).indices
@@ -173,7 +196,10 @@ def boot_ci(y, pred, groups, n=1000, seed=SEED):
     for _ in range(n):
         pick = rng.choice(len(keys), size=len(keys), replace=True)
         idx = np.concatenate([idx_by_g[keys[i]] for i in pick])
-        vals.append(spearmanr(y[idx], pred[idx]).correlation)
+        value = spearmanr(y[idx], pred[idx]).correlation
+        if comparator is not None:
+            value -= spearmanr(y[idx], comparator[idx]).correlation
+        vals.append(value)
     return [round(float(np.nanpercentile(vals, 2.5)), 3), round(float(np.nanpercentile(vals, 97.5)), 3)]
 
 
@@ -193,22 +219,23 @@ def evaluate(data, oof, group_col):
             "spearman_len4": round(within_len_rho(y, p, rl), 3),
             "mae_logit": round(float(mean_absolute_error(y, p)), 3),
         }
+    res["lgbm"]["delta_vs_baseline_ci95"] = boot_ci(
+        y, oof["lgbm"], data[group_col].values, comparator=oof["len_only"])
     return res
 
 
 def shuffled_control(data, group_col, num, cat, n_rep=20):
-    """shuffle labels within run length - a model learning context must drop to ~0 within length"""
+    """Shuffle only training labels within length, then evaluate LightGBM on untouched folds."""
     rng = np.random.default_rng(SEED)
-    vals = []
-    for _ in range(n_rep):
-        d = data.copy()
-        d["y"] = d.groupby("run_len")["y"].transform(lambda s: rng.permutation(s.values))
-        gkf = GroupKFold(n_splits=5)
-        p = np.zeros(len(d))
-        for tr, te in gkf.split(d, groups=d[group_col]):
-            p[te] = fit_ridge(d.iloc[tr], d.iloc[te], num, cat)
-        vals.append(within_len_rho(d["y"].values, p, d["run_len"].values))
-    return {"len4_spearman_mean": round(float(np.mean(vals)), 3),
+    y = np.empty(len(data))
+    predictions = np.empty((n_rep, len(data)))
+    for a, b, te in folds(data, group_col):
+        y[te] = b["y"]
+        for p in predictions:
+            shuffled = a.groupby("run_len")["y"].transform(lambda s: rng.permutation(s.values))
+            p[te] = fit_lgbm(a.assign(y=shuffled), b, num, cat)
+    vals = [within_len_rho(y, p, data["run_len"].values) for p in predictions]
+    return {"model": "lgbm", "repeats": n_rep, "len4_spearman_mean": round(float(np.mean(vals)), 3),
             "len4_spearman_p95": round(float(np.percentile(vals, 95)), 3)}
 
 
@@ -233,10 +260,11 @@ def main():
     report["site"] = {}
     oof_site = None
     for gcol in ("amplicon_id", "gene"):
-        oof = grouped_oof(ds, gcol, SITE_NUM, SITE_CAT, "base_pair")
-        report["site"][gcol] = evaluate(ds, oof, gcol)
+        oof, target = grouped_oof(ds, gcol, SITE_NUM, SITE_CAT, "base_pair")
+        report["site"][gcol] = evaluate(ds.assign(y=target), oof, gcol)
         if gcol == "amplicon_id":
             oof_site = oof
+            site_target = target
     report["site"]["shuffled_control"] = shuffled_control(ds, "amplicon_id", SITE_NUM, SITE_CAT)
 
     # ---- model b: site x strand
@@ -247,23 +275,26 @@ def main():
     report["strand"] = {}
     oof_strand = None
     for gcol in ("amplicon_id", "gene"):
-        oof = grouped_oof(st, gcol, STRAND_NUM, STRAND_CAT, "base_read")
-        report["strand"][gcol] = evaluate(st, oof, gcol)
+        oof, target = grouped_oof(st, gcol, STRAND_NUM, STRAND_CAT, "base_read")
+        report["strand"][gcol] = evaluate(st.assign(y=target), oof, gcol)
         if gcol == "amplicon_id":
             oof_strand = oof
+            strand_target = target
     report["strand"]["shuffled_control"] = shuffled_control(st, "amplicon_id", STRAND_NUM, STRAND_CAT)
 
     # fair comparison: the site model gives both strands the same value
     site_pred = dict(zip(ds["hp_id"], oof_site["lgbm"]))
     p_site_on_strand = st["hp_id"].map(site_pred).values
     report["strand"]["site_model_on_strand_target"] = {
-        "spearman": round(float(spearmanr(st["y"], p_site_on_strand).correlation), 3),
-        "spearman_ci95": boot_ci(st["y"].values, p_site_on_strand, st["amplicon_id"].values),
+        "spearman": round(float(spearmanr(strand_target, p_site_on_strand).correlation), 3),
+        "spearman_ci95": boot_ci(strand_target, p_site_on_strand, st["amplicon_id"].values),
+        "strand_minus_site_ci95": boot_ci(strand_target, oof_strand["lgbm"],
+                                           st["amplicon_id"].values, comparator=p_site_on_strand),
     }
 
-    ds.assign(**{f"oof_{k}": v for k, v in oof_site.items()}).to_csv(
+    ds.assign(y=site_target, **{f"oof_{k}": v for k, v in oof_site.items()}).to_csv(
         f"{a.outdir}/oof_site.tsv", sep="\t", index=False)
-    st.assign(**{f"oof_{k}": v for k, v in oof_strand.items()}).to_csv(
+    st.assign(y=strand_target, **{f"oof_{k}": v for k, v in oof_strand.items()}).to_csv(
         f"{a.outdir}/oof_strand.tsv", sep="\t", index=False)
     json.dump(report, open(f"{a.outdir}/cv_report.json", "w"), indent=2)
     print(json.dumps(report, indent=1))

@@ -6,6 +6,9 @@ set -euo pipefail
 PRIVATE="${1:?path to ml-private}"
 DATA="${2:?path to BioHackathon_ALT_2026}"
 PY="${PYTHON:-python3}"
+PRIVATE="$(cd "$PRIVATE" && pwd)"
+DATA="$(cd "$DATA" && pwd)"
+if [[ "$PY" == */* && "$PY" != /* ]]; then PY="$PWD/$PY"; fi
 WORK="$PRIVATE/ml_work"
 cd "$(dirname "$0")"
 

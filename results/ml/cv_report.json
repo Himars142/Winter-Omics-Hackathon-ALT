@@ -1,0 +1,165 @@
+{
+  "n_sites": 406,
+  "n_amplicons": 188,
+  "n_genes": 50,
+  "site": {
+    "amplicon_id": {
+      "len_only": {
+        "spearman": 0.65,
+        "spearman_ci95": [
+          0.582,
+          0.707
+        ],
+        "spearman_len4": 0.251,
+        "mae_logit": 0.428
+      },
+      "ridge": {
+        "spearman": 0.606,
+        "spearman_ci95": [
+          0.539,
+          0.661
+        ],
+        "spearman_len4": 0.13,
+        "mae_logit": 0.448
+      },
+      "lgbm": {
+        "spearman": 0.626,
+        "spearman_ci95": [
+          0.55,
+          0.689
+        ],
+        "spearman_len4": 0.204,
+        "mae_logit": 0.463,
+        "delta_vs_baseline_ci95": [
+          -0.078,
+          0.025
+        ]
+      }
+    },
+    "gene": {
+      "len_only": {
+        "spearman": 0.654,
+        "spearman_ci95": [
+          0.58,
+          0.711
+        ],
+        "spearman_len4": 0.252,
+        "mae_logit": 0.417
+      },
+      "ridge": {
+        "spearman": 0.646,
+        "spearman_ci95": [
+          0.572,
+          0.701
+        ],
+        "spearman_len4": 0.209,
+        "mae_logit": 0.426
+      },
+      "lgbm": {
+        "spearman": 0.634,
+        "spearman_ci95": [
+          0.54,
+          0.703
+        ],
+        "spearman_len4": 0.227,
+        "mae_logit": 0.464,
+        "delta_vs_baseline_ci95": [
+          -0.069,
+          0.028
+        ]
+      }
+    },
+    "shuffled_control": {
+      "model": "lgbm",
+      "repeats": 20,
+      "len4_spearman_mean": 0.001,
+      "len4_spearman_p95": 0.148
+    }
+  },
+  "n_strand_rows": 812,
+  "strand": {
+    "amplicon_id": {
+      "len_only": {
+        "spearman": 0.675,
+        "spearman_ci95": [
+          0.624,
+          0.72
+        ],
+        "spearman_len4": 0.364,
+        "mae_logit": 0.491
+      },
+      "ridge": {
+        "spearman": 0.663,
+        "spearman_ci95": [
+          0.612,
+          0.705
+        ],
+        "spearman_len4": 0.348,
+        "mae_logit": 0.517
+      },
+      "lgbm": {
+        "spearman": 0.669,
+        "spearman_ci95": [
+          0.619,
+          0.712
+        ],
+        "spearman_len4": 0.35,
+        "mae_logit": 0.509,
+        "delta_vs_baseline_ci95": [
+          -0.036,
+          0.023
+        ]
+      }
+    },
+    "gene": {
+      "len_only": {
+        "spearman": 0.676,
+        "spearman_ci95": [
+          0.625,
+          0.719
+        ],
+        "spearman_len4": 0.365,
+        "mae_logit": 0.487
+      },
+      "ridge": {
+        "spearman": 0.67,
+        "spearman_ci95": [
+          0.612,
+          0.717
+        ],
+        "spearman_len4": 0.357,
+        "mae_logit": 0.511
+      },
+      "lgbm": {
+        "spearman": 0.678,
+        "spearman_ci95": [
+          0.618,
+          0.726
+        ],
+        "spearman_len4": 0.374,
+        "mae_logit": 0.511,
+        "delta_vs_baseline_ci95": [
+          -0.024,
+          0.02
+        ]
+      }
+    },
+    "shuffled_control": {
+      "model": "lgbm",
+      "repeats": 20,
+      "len4_spearman_mean": -0.013,
+      "len4_spearman_p95": 0.085
+    },
+    "site_model_on_strand_target": {
+      "spearman": 0.567,
+      "spearman_ci95": [
+        0.502,
+        0.625
+      ],
+      "strand_minus_site_ci95": [
+        0.065,
+        0.145
+      ]
+    }
+  }
+}

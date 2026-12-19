@@ -5,17 +5,28 @@ Team Quad Core, Winter Omics Hackathon (KSE, Dec 2026). ML bonus of the ALT trac
 **Goal.** Learn from the cohort where homopolymer noise appears, so ALT can score a new panel
 from the reference genome alone, before it is ordered.
 
-## Result in three lines
+## Results on the refreshed 67-sample cohort
 
-1. Noise is a property of the site: blood (29 people) and tumour (38 people) rank the 406 runs
-   almost the same way (Spearman 0.82), although their libraries differ about 2x in overall noise.
-2. On Ion Torrent the noise depends on run length **and on the base the read sees**. A run read as
-   C or A is noisier than the same run read from the other strand as G or T. For 4-base runs that is
-   4.5% for C as read against 1.6% for G. Strand-aware prediction reaches Spearman 0.67 on held-out
-   amplicons against 0.58 for one value per run.
-3. Wider context (flank GC, entropy, neighbouring runs, position in the amplicon, pool) adds a small
-   but real signal: inside 4-base runs LightGBM reaches 0.25 against 0.19 for the baseline and about 0
-   with shuffled labels. Distance from the read start shows no effect (Spearman -0.04, p 0.27).
+The most useful design rule is to score both orientations. Among 124 four-base G/C runs,
+median discordance was 4.45% when read as C and 1.63% when read as G. Blood and tumour
+rankings correlated at ρ = 0.822 across the 405 sites measured in both groups.
+
+| Prediction of strand noise | Held-out amplicons, ρ | 95% interval | Four-base runs, ρ |
+|---|---:|---:|---:|
+| Median by length and base as read | 0.675 | 0.624–0.720 | 0.364 |
+| Strand LightGBM | 0.669 | 0.619–0.712 | 0.350 |
+| Strand ridge regression | 0.663 | 0.612–0.717 | 0.348 |
+| One site LightGBM prediction assigned to both strands | 0.567 | 0.502–0.625 | — |
+
+The paired 95% interval for strand LightGBM minus the site model was +0.065 to +0.145.
+Against the strand baseline it was −0.036 to +0.023. The data support using orientation.
+The extra sequence features showed no clear gain over length and base as read.
+With whole genes held out, strand LightGBM scored 0.678 and the baseline scored 0.676.
+After adjusting for length and base, distance from the read start showed little
+association with discordance (ρ = −0.039, nominal p = 0.262).
+
+[Validation metrics](../results/ml/cv_report.json) · [Observed rates](../results/ml/rules_len_base.tsv) ·
+[Panel scores](../results/ml/panel_risk.tsv) · [Presentation notes](slides.md)
 
 ## What is in this folder
 
@@ -30,27 +41,38 @@ from the reference genome alone, before it is ordered.
 
 ## Reproduce
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-PYTHON=.venv/bin/python bash run_all.sh ~/Desktop/ml-private ~/Desktop/ksehack/BioHackathon_ALT_2026
-```
-
-Inputs it expects (none of them are in git):
-
-- `ml-private/` from the team pipeline: `private/counts.tsv`, `private/calls/calls_per_sample.tsv`,
-  `results/homopolymers/main.tsv`, `results/cohort/region_stats.tsv`
-- dataset folder: `hg19.fasta`, `OncoPanel_Hotspot_210_Designed.bed`,
-  `hotspot_region_Ion_AmpliSeq_CHPv2_Hotspots.bed`
-
-All outputs go to `ml-private/ml_work/`, outside the repository. The full run takes about 15 s
-on a laptop, plus about 20 s once to index hg19.
-
-Score any other panel:
+From the repository root, use a fresh private directory and the current classified package.
+The count and call tables must stay outside Git. The example assumes hg19 and the two
+original BED files are in `data/`.
 
 ```bash
-python score.py --fasta hg19.fasta --bed new_panel.bed --hotspots CHPv2_Hotspots.bed \
-    --modeldir ml-private/ml_work/phase3 --library tumor --out new_panel_risk.tsv
+python3 -m venv work/ml-venv
+work/ml-venv/bin/pip install -r ml_bonus/requirements.txt
+unzip work/ml-private-classified.zip -d work/ml-current
+work/ml-venv/bin/python ml_bonus/test_validation.py
+PYTHON=work/ml-venv/bin/python bash ml_bonus/run_all.sh work/ml-current data
 ```
+
+The run reads `private/counts.tsv`, `private/calls/calls_per_sample.tsv`,
+`results/homopolymers/main.tsv` and `results/cohort/region_stats.tsv` from the package.
+The refreshed data used 19 carrier-like and eight called sample–site masks. Masks can overlap.
+[Selected aggregate outputs](../results/ml/) are included here. The fitted model is in
+[`model/`](model/). It holds sequence features and tree thresholds only. All other intermediates remain
+in the private directory under `ml_work/`.
+
+Score another panel with the trained model.
+
+```bash
+work/ml-venv/bin/python ml_bonus/score.py --fasta data/hg19.fasta --bed new_panel.bed \
+    --modeldir ml_bonus/model --library tumor --out work/new_panel_risk.tsv
+```
+
+Use a BED with unique amplicon IDs and chromosome names matching the FASTA.
+The CLI also accepts an optional `--hotspots` BED. Risk tiers use the higher centred
+strand score and the training distribution's median and 80th percentile. They are
+relative screening priorities. The site percentage averages the two strand predictions.
+Scores on the original panel come from the final model fitted to all labelled runs.
+Use the grouped validation results above for performance estimates.
 
 ## Method
 
@@ -59,7 +81,9 @@ on each side (407 runs, the team's main-analysis set). Target: the pooled fracti
 run length, on the logit scale. Samples that look like carriers (an allele at 30%+ and 20 points above
 the group's 20th percentile) and sample-sites with a called germline or likely somatic variant are left
 out first. Blood and tumour are centred on their own median before averaging, so the library difference
-does not leak into the label. The labels agree with the team's `noise_mean` at Spearman 0.999.
+does not leak into the label. The pooled group rates correlate at ρ = 0.999 with their corresponding cohort noise
+means. The main analysis weights samples equally. This model pools reads and excludes
+additional called variants. It uses 406 labelled sites. NPM1 T13 is scored only.
 
 **Strand model.** Ion Torrent reads are single-end, so each strand reads the run in its own direction.
 The strand table re-orients every feature to the read: base as read, the two bases before and after the
@@ -70,19 +94,22 @@ entropy, longest other run, dinucleotide repeats; distance to amplicon ends, rel
 length, pool; distance to the nearest other 4+ run. Depth and read quality are not features, so the
 model applies to a panel that has not been sequenced yet.
 
-**Models.** Baseline: median by (length, base). Ridge on one-hot features. LightGBM with small trees
+**Models.** The baseline uses median noise by length and A/T versus G/C for sites, or length and the oriented base for strands. Ridge on one-hot features. LightGBM with small trees
 (3 levels, 6 leaves), L2 = 5 and a monotone constraint on run length.
 
-**Validation.** 5-fold GroupKFold by amplicon and, separately, by gene (no run of a held-out amplicon
-or gene is seen in training). 95% CI by bootstrap over whole amplicons. Negative control: labels
-shuffled within run length, 20 repeats.
+**Validation.** Five grouped folds hold out whole amplicons and, separately, whole genes.
+Both strands stay together. Each fold estimates group and strand medians only on its training
+sites. We apply those medians to both parts of the fold. Point estimates pool out-of-fold
+predictions. We resample whole groups 1,000 times, pairing predictions when comparing models.
+The negative control shuffles training targets within run length for 20 repeats and refits
+LightGBM. On four-base runs the mean control ρ was −0.013 for strands and 0.001 for sites.
 
 ## Limits
 
 - One panel and one platform (Ion Torrent). The rules describe this chemistry and protocol; another
   platform needs its own training.
 - Runs of 8+ bases are rare (6 runs). The model underestimates very long runs: ERBB4 A14 is predicted
-  at about 34% against about 95% observed.
+  at 33.4% with tumour calibration. Measured pooled discordance exceeds 95%.
 - Blood and tumour differ in tissue, sex and probably batch, so their noise levels cannot be compared
   directly; the model only uses the ranking within each group.
 - No external panel was available. Grouped CV by amplicon and by gene is the best proxy for a new panel
