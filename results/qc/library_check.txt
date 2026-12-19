@@ -1,0 +1,24 @@
+1. Shared errors by barcode number
+  pairs with the same barcode number: 27; other blood-tumour pairs: 1075
+  median correlation: same number 0.088, other pairs -0.001, permutation p = 5e-05
+  positive correlation in 27 of 27 same-number pairs
+  the same number is the best match among 38 tumours for 11 of 27 blood samples (expected by chance: 0.7)
+  strongest pair: B018-T018, r = 0.422; largest r of T018 with another blood sample: 0.187; largest r of any other pair: 0.215
+  without B018-T018: median correlation 0.078, permutation p = 5e-05
+
+2. Tumour candidates in the blood library with the same number
+  T018 HP_chr2_29443611_C6 -1: 19.1%; B018 13.0%, rank 1 of 29 blood samples (median 4.8%)
+  T018 HP_chr3_178916856_T6 -1: 12.9%; B018 10.1%, rank 1 of 29 blood samples (median 4.0%)
+  T018 HP_chr3_178916780_C5 -1: 9.1%; B018 5.1%, rank 3 of 29 blood samples (median 2.4%)
+  T018 HP_chr17_37881448_G5 -1: 16.7%; B018 12.3%, rank 9 of 29 blood samples (median 11.3%)
+  T018 HP_chr7_116411895_T4 +1: 13.1%; B018 13.8%, rank 1 of 29 blood samples (median 4.4%)
+  T018 HP_chr11_108117816_A4 +1: 4.9%; B018 0.7%, rank 10 of 29 blood samples (median 0.7%)
+  T018: B018 ranks first at 17 and in the top three at 23 of 26 comparable candidate alleles
+  T024 HP_chr13_28592607_C4 -1: 9.0%; B024 22.8%, rank 1 of 29 blood samples (median 11.4%)
+  T024: B024 ranks first at 1 and in the top three at 1 of 1 comparable candidate alleles
+
+3. Library quality (errors per 100 read bases)
+  blood: depth against number of candidates, Spearman rho = -0.14, p = 0.47
+  B018: median_depth 487 (median 587, rank 24 of 29); quality 27.2 (median 27.8, rank 29 of 29); insertions 0.535 (median 0.313, rank 1 of 29); deletions 0.162 (median 0.157, rank 6 of 29); mismatches 0.189 (median 0.16, rank 2 of 29)
+  tumor: depth against number of candidates, Spearman rho = -0.04, p = 0.83
+  T018: median_depth 1.01e+03 (median 1.93e+03, rank 38 of 38); quality 28.1 (median 29.2, rank 38 of 38); insertions 0.464 (median 0.156, rank 1 of 38); deletions 0.0957 (median 0.0866, rank 1 of 38); mismatches 0.176 (median 0.144, rank 1 of 38)

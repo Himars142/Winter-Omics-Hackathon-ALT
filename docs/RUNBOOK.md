@@ -5,7 +5,7 @@ For the person or agent who runs the pipeline. Rules first:
 - **NDA.** Never print FASTQ/BAM content, never upload data, never commit `work/` or
   anything per patient. Logs and tables in `results/` are safe to read.
 - Do not change thresholds after seeing the calls. If one must change, change it in
-  `scripts/hplib.py`, note why in `docs/METHODS.md`, and run `bash run.sh cohort call report`.
+  the relevant caller module, note why in `docs/METHODS.md`, and run `bash run.sh cohort gnomad call report`.
 
 ## 1. Set up
 
@@ -30,6 +30,11 @@ bash run.sh status
 
 Each run reads the FASTQs to verify checksums, including when all steps are marked done.
 The first run after upgrading rebuilds BAMs and counts without a matching private manifest.
+The pipeline validates FASTA and BED digests, the output path and required outputs.
+A changed reference triggers a fresh index and alignments. Smoke and full runs share
+`$WORK_DIR/shared/run.lock` and cannot run together. Set `MIN_MAPQ` in `config.env`
+to change the shared mapping-quality threshold (default 20).
+After changing caller code rerun the relevant steps explicitly.
 After changing FASTQs, use `bash run.sh` to rebuild all dependent outputs.
 A failed step and later steps remain pending. Ignore old output files until their steps finish.
 
@@ -50,7 +55,8 @@ Alignment takes longest. After an interruption start `bash run.sh` again.
 | `results/cohort/noise_model.tsv`, column `source` | mostly `site_group` | many `prior`: depth too low |
 | `n_misaligned` in `work/counts` | small against the informative reads | flanks fail to align: inspect these sites |
 | germline calls | similar frequency in blood, tumour and gnomAD | a label with many tumours and no blood is a batch effect, not biology |
-| `work/calls/rejected_candidates.tsv` | mostly one-strand signals at long runs | a filter is too strict |
+| `work/calls/rejected_candidates.tsv` | a recorded reason for every rejection | investigate missing strand or depth evidence |
+| `work/calls/sample_summary.tsv` | review flags for unusual burden or shared signals | check run and library metadata before interpreting flagged calls |
 
 ## 5. Finish
 
