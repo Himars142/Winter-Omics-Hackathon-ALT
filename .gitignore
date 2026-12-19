@@ -1,2 +1,14 @@
-# Dataset
+# Dataset (NDA): raw data, BAMs, anything per-patient
 /data/
+/mentor/
+/work/
+/results/per_sample/
+*.fastq
+*.fastq.gz
+*.bam
+*.bai
+*.fasta
+*.fa
+*.zip
+config.env
+__pycache__/
