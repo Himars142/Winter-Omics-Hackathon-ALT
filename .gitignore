@@ -14,6 +14,8 @@ counts.tsv
 calls_per_sample.tsv
 rejected_candidates.tsv
 fastq.json
+inputs.json
+inputs.json.tmp
 [BT][0-9][0-9][0-9].tsv
 *.log
 *.fq
@@ -33,6 +35,10 @@ fastq.json
 *.zip
 config.env
 __pycache__/
+# Private exports stay ignored even when copied out of work/calls.
+observed_alleles.tsv
+classification.tsv
+sample_summary.tsv
 # hackathon dataset - provided under nda, never commit
 BioHackathon_ALT_2026/
 blood/

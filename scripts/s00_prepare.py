@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from hplib import Fasta, env_path, samtools_cmd
+from hplib import DEFAULT_MAPQ, Fasta, env_path, samtools_cmd
 
 
 def rename(chrom, contigs):
@@ -32,7 +32,7 @@ def rename(chrom, contigs):
     return next((o for o in options if o in contigs), None)
 
 
-def harmonise(src, dst, contigs):
+def harmonise(src, dst, contigs, *, hotspots=False):
     """Copy a BED with harmonised names; returns (rows, renamed, missing, beyond, chroms)."""
     rows = renamed = beyond = 0
     missing, chroms = Counter(), Counter()
@@ -45,6 +45,11 @@ def harmonise(src, dst, contigs):
                 out.write(line + "\n")
                 continue
             field = line.split("\t")
+            if len(field) < (6 if hotspots else 4):
+                raise ValueError(f"{src.name}: incomplete BED row {rows + 1}")
+            start, end = int(field[1]), int(field[2])
+            if start < 0 or end < start or (start == end and not hotspots):
+                raise ValueError(f"{src.name}: invalid interval {start}..{end}")
             rows += 1
             name = rename(field[0], contigs)
             if name is None:
@@ -55,6 +60,8 @@ def harmonise(src, dst, contigs):
             beyond += int(field[2]) > contigs[name]
             field[0] = name
             out.write("\t".join(field) + "\n")
+    if not rows:
+        raise ValueError(f"{src.name}: no BED rows")
     return rows, renamed, missing, beyond, chroms
 
 
@@ -124,6 +131,72 @@ def check_inputs(args):
     return rows
 
 
+def digest(path):
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def verify_cache(args, samples):
+    """Invalidate dependent stages before any marker can skip a required output."""
+    w, r = args.work, args.results
+    done = w / ".done"
+    state = w / "inputs.json"
+    old = json.loads(state.read_text()) if state.exists() else {}
+    inputs = {"reference": digest(args.reference), "panel": digest(args.panel),
+              "hotspots": digest(args.hotspots), "results": str(r.resolve()),
+              "min_mapq": int(os.environ.get("MIN_MAPQ", DEFAULT_MAPQ))}
+    if not 0 <= inputs["min_mapq"] <= 255:
+        sys.exit("MIN_MAPQ must be between 0 and 255")
+    ref_changed = old.get("reference") != inputs["reference"]
+    panel_changed = old.get("panel") != inputs["panel"]
+    meta = w / "counts/min_mapq.txt"
+    mapq_changed = (old.get("min_mapq") != inputs["min_mapq"] or
+                    (meta.is_file() and meta.read_text().strip() != str(inputs["min_mapq"])))
+    required = {
+        "data": [w / "samples.tsv", w / "ref/panel.bed", w / "ref/hotspots.bed",
+                 w / "ref/reference.sha256", r / "qc/naming_check.txt"],
+        "index": [],  # The shared index has its own reference digest in run.sh.
+        "homopolymers": [r / "homopolymers/main.tsv", r / "homopolymers/edge_exceptions.tsv",
+                         r / "deliverables/Homopolymer_Hotspots.bed"],
+        "align": [], "primers": [r / "qc/primer_check.txt", r / "qc/primer_check_amplicons.tsv"],
+        "count": [w / "counts/min_mapq.txt"],
+        "cohort": [w / "sample_qc.tsv", r / "qc/sample_qc_summary.tsv",
+                   *[r / "cohort" / f"{x}.tsv" for x in
+                     ("region_stats", "noise_model", "site_context", "site_targets")]],
+        "gnomad": [r / "cohort/gnomad.tsv"],
+        "call": [r / "deliverables/cohort_stats.tsv", r / "variants/variant_summary.tsv",
+                 r / "variants/noise_summary.tsv",
+                 *[w / "calls" / f"{x}.tsv" for x in ("classification", "observed_alleles",
+                   "sample_summary", "calls_per_sample", "rejected_candidates")]],
+        "report": [r / "report/auto_summary.md"],
+    }
+    report = required["report"][0]
+    if report.is_file():
+        required["report"].extend(report.parent / name for name in
+                                  re.findall(r"!\[\]\((fig\w+\.png)\)", report.read_text()))
+    obsolete = []
+    for row in samples:
+        name = row["sample"]
+        bam = [w / "bam" / f"{name}.{suffix}" for suffix in ("bam", "bam.bai")]
+        count = w / "counts" / f"{name}.tsv"
+        required["align"].extend(bam)
+        required["count"].append(count)
+        if ref_changed:
+            obsolete.extend(bam)
+        if (ref_changed or panel_changed or mapq_changed or
+                any(not f.is_file() or not f.stat().st_size for f in bam)
+                or (count.exists() and not count.stat().st_size)):
+            obsolete.append(count)
+    stale = inputs != old or mapq_changed
+    for stage, paths in required.items():
+        marker = done / stage
+        if marker.exists() and any(not f.is_file() or not f.stat().st_size for f in paths):
+            stale = True
+        if stale:
+            marker.unlink(missing_ok=True)
+    return inputs, ref_changed, obsolete
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--data", type=Path, default=env_path("DATA_DIR", "data"))
@@ -139,7 +212,10 @@ def main():
     args = ap.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     samples = check_inputs(args)
-    if args.resume and (args.work / ".done/data").exists():
+    inputs, ref_changed, obsolete = verify_cache(args, samples)
+    index = Path(str(args.reference) + ".fai")
+    if (args.resume and not obsolete and (args.work / ".done/data").exists() and index.exists()
+            and index.stat().st_size and index.stat().st_mtime_ns >= args.reference.stat().st_mtime_ns):
         return
 
     ref_dir = args.work / "ref"
@@ -147,15 +223,15 @@ def main():
     ref_dir.mkdir(parents=True, exist_ok=True)
     qc_dir.mkdir(parents=True, exist_ok=True)
 
-    index = Path(str(args.reference) + ".fai")
-    if not index.exists() or not index.stat().st_size:
+    if (ref_changed or not index.exists() or not index.stat().st_size
+            or index.stat().st_mtime_ns < args.reference.stat().st_mtime_ns):
         subprocess.run([*samtools_cmd(), "faidx", str(args.reference)], check=True)
     contigs = Fasta(args.reference).contigs()
     report = [f"reference contigs: {len(contigs)} (e.g. {', '.join(list(contigs)[:3])})"]
     fatal = False
     for label, src, dst in (("panel", args.panel, "panel.bed"),
                             ("CHPv2 hotspots", args.hotspots, "hotspots.bed")):
-        rows, renamed, missing, beyond, chroms = harmonise(src, ref_dir / dst, contigs)
+        rows, renamed, missing, beyond, chroms = harmonise(src, ref_dir / dst, contigs, hotspots=label != "panel")
         report.append(f"{label}: {rows} rows, {renamed} renamed, "
                       f"{sum(missing.values())} on contigs missing from the reference, "
                       f"{beyond} past a contig end")
@@ -176,6 +252,13 @@ def main():
     print(text, end="")
     if fatal or not samples:
         sys.exit("stopped: fix the inputs first")
+    # Retire stale derived data only after both BEDs and the reference validate.
+    for path in obsolete:
+        path.unlink(missing_ok=True)
+    (ref_dir / "reference.sha256").write_text(inputs["reference"] + "\n")
+    tmp = args.work / "inputs.json.tmp"
+    tmp.write_text(json.dumps(inputs, sort_keys=True))
+    tmp.replace(args.work / "inputs.json")
 
 
 if __name__ == "__main__":

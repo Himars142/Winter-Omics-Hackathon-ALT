@@ -1,0 +1,7 @@
+group	noise_reason	observations
+blood	background	22723
+blood	strand_background	7
+blood	strand_support	8
+tumor	background	30808
+tumor	strand_background	5
+tumor	strand_support	23

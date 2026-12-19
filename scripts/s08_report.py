@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from call_qc import CLASSES
 from hplib import env_path
 
 INK, MUTED, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -171,7 +172,7 @@ def main():
            "", "## Least stable regions (carrier-free samples)", "",
            markdown(pct.nsmallest(20, "instability_rank")[[
                "instability_rank", "gene", "chrom", "start", "base", "length", "n_samples",
-               "n_carrier_like", "noise_mean", "noise_median", "noise_sd", "raw_mean",
+               "n_carrier_like", "n_noise", "noise_mean", "noise_median", "noise_sd", "raw_mean",
                "share_m1", "share_p1", "noise_fwd", "noise_rev"]]), "",
            "![](fig1_top_unstable.png)", "", "## What drives the noise", ""]
     by_len = pct.groupby("length").agg(sites=("hp_id", "size"), median_noise=("noise_mean", "median"),
@@ -183,11 +184,22 @@ def main():
     if table is not None:
         md += [f"Log-linear model over {n} sites (R2 = {r2:.2f}); sites are treated as "
                "independent, so read the intervals as a guide:", "", markdown(table), ""]
+    cohort = pd.read_csv(args.results / "deliverables/cohort_stats.tsv", sep="\t")
+    totals = pd.DataFrame([{"group": group, **{
+        name: cohort[f"n_{group}_{name}"].sum() for name in CLASSES}}
+        for group in ("blood", "tumor")])
+    md += ["## Classification of observed alleles", "",
+           "Counts are sample–allele observations at depth ≥100 with alternate reads. "
+           "Unclassified rows are withheld from the three predicted classes. "
+           "Somatic calls are candidates in unmatched samples.", "", markdown(totals), ""]
+    noise = pd.read_csv(args.results / "variants/noise_summary.tsv", sep="\t")
+    md += ["### Noise by evidence", "", markdown(noise), ""]
     md += ["## Variants (cohort level, no sample ids)", ""]
     for label, part in variants.groupby("label"):
         md += [f"### {label}", "", markdown(part[[
             "gene", "hp_id", "delta", "group", "n_samples", "n_tested", "af_min", "af_median",
-            "af_max", "alt_reads_min", "alt_fwd_share", "noise_mu", "confidence",
+            "af_max", "alt_reads_min", "alt_fwd_share", "adjusted_mu_median", "q_max",
+            "quality_gap_median", "confidence", "n_sample_review", "blood_offband",
             "blood_tested", "blood_germline_carriers", "gnomad_status", "gnomad_af_pass",
             "chpv2_same_allele"]]), ""]
     if not len(variants):

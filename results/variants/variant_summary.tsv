@@ -1,23 +1,11 @@
-hp_id	gene	delta	group	label	n_samples	n_tested	af_min	af_median	af_max	depth_median	alt_reads_min	alt_fwd_share	q_max	noise_mu	noise_source	confidence	blood_tested	blood_germline_carriers	blood_offband	gnomad_status	gnomad_af_pass	gnomad_af_raw	chpv2_same_allele	chpv2_overlapping
-HP_chr10_89692981_G4	PTEN	1	blood	blood_lowaf_technical_or_mosaic	1	29	0.03949	0.03949	0.03949	1089	43	0.1628	0.0001359	0.01449	site_group	low	29	0	1	absent			.	.
-HP_chr17_7573908_G4	TP53	1	blood	blood_lowaf_technical_or_mosaic	1	29	0.03872	0.03872	0.03872	1498	58	0.7586	0.0003728	0.01018	site_group	low	29	0	1	absent			.	.
-HP_chr2_29443611_C6	ALK	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1299	0.1299	0.1299	231	30	0.6667	0.0007853	0.04548	site_group	low	29	0	1	absent			.	.
-HP_chr3_10188296_T5	VHL	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1375	0.1375	0.1375	778	107	0.243	0.0004915	0.06721	site_group	low	29	0	1	absent			COSM14410,COSM17735	COSM14410,COSM17735
-HP_chr3_178927954_T5	PIK3CA	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1029	0.1029	0.1029	311	32	0.375	2.506e-05	0.03075	site_group	low	29	0	1	absent			.	.
-HP_chr4_55151995_T4	PDGFRA	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.03696	0.03696	0.03696	1975	73	0.2877	4.654e-05	0.01726	site_group	low	29	0	1	absent			.	.
-HP_chr5_112175377_A4	APC	1	blood	blood_lowaf_technical_or_mosaic	1	29	0.09046	0.09046	0.09046	807	73	0.1233	1.85e-07	0.03127	site_group	low	29	0	1	absent			COSM41607	.
-HP_chr5_149452996_C5	CSF1R	1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1122	0.1122	0.1122	1667	187	0.877	0	0.05373	site_group	low	29	0	1	absent			.	.
-HP_chr7_148508773_C5	EZH2	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.04221	0.04221	0.04221	1066	45	0.2222	0	0.01119	site_group	low	29	0	1	absent			.	.
-HP_chr10_89720811_A6	PTEN	1	blood	germline_het	1	29	0.5236	0.5236	0.5236	508	266	0.297	1.599e-06	0.0258	site_group	high	29	1	0	absent			COSM23626,COSM4990,COSM4994	COSM4994,COSM53243,COSM5801,COSM5823
-HP_chr10_89624199_T5	PTEN	-1	tumor	likely_somatic	1	38	0.09909	0.09909	0.09909	1423	141	0.8936	3.116e-09	0.03541	site_group	medium	29	0	0	absent			.	.
-HP_chr11_108117816_A4	ATM	1	tumor	likely_somatic	1	38	0.04918	0.04918	0.04918	610	30	0.9	5.823e-05	0.007145	site_group	low	29	0	0	absent			.	.
-HP_chr11_108119861_T4	ATM	1	tumor	likely_somatic	1	38	0.07157	0.07157	0.07157	489	35	0.8571	4.758e-07	0.01536	site_group	medium	29	0	0	absent			.	.
-HP_chr13_28592607_C4	FLT3	-1	tumor	likely_somatic	1	38	0.09018	0.09018	0.09018	2617	236	0.1568	0.0004955	0.03688	site_group	medium	29	0	0	absent			.	.
-HP_chr17_37881448_G5	ERBB2	-1	tumor	likely_somatic	1	38	0.1671	0.1671	0.1671	706	118	0.322	0.0001339	0.08579	site_group	medium	29	0	0	absent			.	.
-HP_chr2_29443611_C6	ALK	-1	tumor	likely_somatic	1	38	0.1912	0.1912	0.1912	889	170	0.6118	0	0.05081	site_group	medium	29	0	1	absent			.	.
-HP_chr3_10188296_T5	VHL	-1	tumor	likely_somatic	1	38	0.121	0.121	0.121	1612	195	0.159	1.424e-07	0.04818	site_group	high	29	0	1	absent			COSM14410,COSM17735	COSM14410,COSM17735
-HP_chr3_178916780_C5	PIK3CA	-1	tumor	likely_somatic	1	38	0.09147	0.09147	0.09147	1465	134	0.3134	0	0.02208	site_group	medium	29	0	0	absent			.	.
-HP_chr3_178916856_T6	PIK3CA	-1	tumor	likely_somatic	1	38	0.129	0.129	0.129	1465	189	0.2487	4.769e-07	0.04789	site_group	medium	29	0	0	absent			.	.
-HP_chr5_112175377_A4	APC	1	tumor	likely_somatic	1	38	0.08705	0.08705	0.08705	1459	127	0.126	4.102e-07	0.02283	site_group	high	29	0	1	absent			COSM41607	.
-HP_chr7_116411895_T4	MET	1	tumor	likely_somatic	1	38	0.1306	0.1306	0.1306	712	93	0.2258	7.928e-09	0.02488	site_group	medium	29	0	0	absent			.	COSM49015
-HP_chr9_80409490_C5	GNAQ	-1	tumor	likely_somatic	1	38	0.133	0.133	0.133	1616	215	0.1535	7.928e-09	0.03208	site_group	medium	29	0	0	absent			.	.
+hp_id	gene	delta	group	label	n_samples	n_tested	af_min	af_median	af_max	depth_median	alt_reads_min	alt_fwd_share	q_max	n_sample_review	class	adjusted_mu_median	quality_gap_median	noise_mu	noise_source	confidence	blood_tested	blood_germline_carriers	blood_offband	gnomad_status	gnomad_af_pass	gnomad_af_raw	chpv2_same_allele	chpv2_overlapping
+HP_chr2_29443611_C6	ALK	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1299	0.1299	0.1299	231	30	0.6667	0.0006504	1		0.04548	3.725	0.04548	site_group	low	29	0	1	absent			.	.
+HP_chr3_178927954_T5	PIK3CA	-1	blood	blood_lowaf_technical_or_mosaic	1	29	0.1029	0.1029	0.1029	311	32	0.375	1.976e-05	1		0.03088	3.633	0.03088	site_group	low	29	0	1	absent			.	.
+HP_chr10_89720811_A6	PTEN	1	blood	germline_het	1	29	0.5236	0.5236	0.5236	508	266	0.297	6.372e-256	0	germline_heterozygous	0.02591	-0.09148	0.0258	site_group	high	29	1	0	absent			COSM23626,COSM4990,COSM4994	COSM4994,COSM53243,COSM5801,COSM5823
+HP_chr11_108117816_A4	ATM	1	tumor	likely_somatic	1	38	0.04918	0.04918	0.04918	610	30	0.9	6.875e-05	1	somatic	0.007301	3.841	0.007145	site_group	low	29	0	0	absent			.	.
+HP_chr13_28592607_C4	FLT3	-1	tumor	likely_somatic	1	38	0.09018	0.09018	0.09018	2617	236	0.1568	0.0004759	0	somatic	0.03688	1.123	0.03688	site_group	medium	29	0	0	absent			.	.
+HP_chr17_37881448_G5	ERBB2	-1	tumor	likely_somatic	1	38	0.1671	0.1671	0.1671	706	118	0.322	0.0002698	1	somatic	0.08766	1.209	0.08579	site_group	low	29	0	0	absent			.	.
+HP_chr2_29443611_C6	ALK	-1	tumor	likely_somatic	1	38	0.1912	0.1912	0.1912	889	170	0.6118	9.962e-25	1	somatic	0.05192	2.88	0.05081	site_group	low	29	0	1	absent			.	.
+HP_chr3_178916780_C5	PIK3CA	-1	tumor	likely_somatic	1	38	0.09147	0.09147	0.09147	1465	134	0.3134	2.455e-09	1	somatic	0.02256	1.739	0.02208	site_group	low	29	0	0	absent			.	.
+HP_chr3_178916856_T6	PIK3CA	-1	tumor	likely_somatic	1	38	0.129	0.129	0.129	1465	189	0.2487	8.023e-07	1	somatic	0.04894	1.468	0.04789	site_group	low	29	0	0	absent			.	.
+HP_chr7_116411895_T4	MET	1	tumor	likely_somatic	1	38	0.1306	0.1306	0.1306	712	93	0.2258	1.452e-16	1	somatic	0.02542	2.838	0.02488	site_group	low	29	0	0	absent			.	COSM49015

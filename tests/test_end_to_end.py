@@ -84,8 +84,11 @@ def reads(rng, ref, sample):
             cigar.append((end - pos, "M"))
             text = "".join(seq)
             cig = "".join(f"{n}{op}" for n, op in cigar if n)
+            # Low-quality alternate reads should lower confidence without
+            # erasing an otherwise supported somatic candidate.
+            quality = "5" if sample == "T005" and chrom == "chr2" and "D" in cig else "I"
             yield (f"@r{i}|{16 if reverse else 0}|{chrom}|{A_START + 1}|{cig}\n"
-                   f"{text}\n+\n{'I' * len(text)}\n")
+                   f"{text}\n+\n{quality * len(text)}\n")
 
 
 def build(folder):
@@ -191,6 +194,30 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(stats["chr1A"]["n_carrier_like"], "3")
         self.assertAlmostEqual(float(stats["chr1A"]["noise_mean"]), .01, delta=.005)
 
+    def test_classification(self):
+        def private(name):
+            with (self.tmp / "work/calls" / name).open() as stream:
+                return list(csv.DictReader(stream, delimiter="\t"))
+
+        classified = private("classification.tsv")
+        self.assertEqual({r["class"] for r in classified},
+                         {"noise", "germline_heterozygous", "somatic"})
+        self.assertTrue(all(int(r["alt"]) > 0 and int(r["depth"]) >= 100 for r in classified))
+        key = lambda r: (r["sample"], r["hp_id"].split("_")[1], r["delta"])
+        rows = {key(r): r for r in private("observed_alleles.tsv")}
+        self.assertEqual(rows["B002", "chr1", "-1"]["class"], "")  # homozygous
+        self.assertEqual(rows["T009", "chr5", "1"]["class"], "noise")
+        low = rows["T005", "chr2", "-1"]
+        self.assertEqual((low["class"], low["confidence"]), ("somatic", "low"))
+        self.assertGreater(float(low["quality_gap"]), 3)
+        for allele in self.table("deliverables/cohort_stats.tsv"):
+            for group in ("blood", "tumor"):
+                for name in ("noise", "somatic", "germline_heterozygous"):
+                    n = sum(r["group"] == group and r["class"] == name
+                            and r["hp_id"] == allele["id"] and r["delta"] == allele["delta"]
+                            for r in classified)
+                    self.assertEqual(int(allele[f"n_{group}_{name}"]), n)
+
     def test_5_deliverables(self):
         bed = (self.tmp / "results/deliverables/Homopolymer_Hotspots.bed").read_bytes()
         lines = bed.decode().splitlines()
@@ -217,6 +244,31 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(smoke.returncode, 0, smoke.stdout[-3000:] + smoke.stderr)
         self.assertEqual(len(list((self.tmp / "work/smoke/counts").glob("*.tsv"))), 4)
 
+    def test_7b_cache_dependencies(self):
+        work = self.tmp / "work"
+        report = self.tmp / "results/report/auto_summary.md"
+        report.unlink()
+        retry = self.run_sh()
+        self.assertEqual(retry.returncode, 0, retry.stdout)
+        self.assertIn("START report", retry.stdout)
+        self.assertNotIn("START call", retry.stdout)
+        (work / ".done/gnomad").unlink()
+        missing = self.run_sh("call")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("requires a completed gnomad", missing.stdout)
+        lock = work / "shared/run.lock"
+        lock.mkdir()
+        try:
+            self.assertNotEqual(self.run_sh(SMOKE="1").returncode, 0)
+        finally:
+            lock.rmdir()
+        other = self.tmp / "other-results"
+        result = self.run_sh(RESULTS_DIR=str(other))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue((other / "deliverables/cohort_stats.tsv").is_file())
+        result = self.run_sh()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_8_resume_after_failure_and_input_change(self):
         work = self.tmp / "work"
         failed = self.run_sh("count", SAMTOOLS="false")
@@ -236,6 +288,27 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("align B002", changed.stdout)
         self.assertFalse((work / "counts/B001.tsv").exists())
         self.assertTrue((work / "counts/B002.tsv").exists())
+
+    def test_8b_reference_and_bed_changes(self):
+        data, work = self.tmp / "data", self.tmp / "work"
+        panel = data / "OncoPanel_Hotspot_210_Designed.bed"
+        ref = data / "hg19.fasta"
+        old_panel, old_ref = panel.read_bytes(), ref.read_bytes()
+        self.addCleanup(panel.write_bytes, old_panel)
+        self.addCleanup(ref.write_bytes, old_ref)
+        initial = self.run_sh()
+        self.assertEqual(initial.returncode, 0, initial.stdout)
+        panel.write_bytes(old_panel.replace(b"300", b"-1", 1))
+        self.assertNotEqual(self.run_sh().returncode, 0)
+        self.assertFalse((work / ".done/report").exists())
+        panel.write_bytes(old_panel)
+        before = (work / "shared/bwa/hg19.complete").read_bytes()
+        ref.write_bytes(old_ref + b"\n")
+        changed = self.run_sh("index")
+        self.assertEqual(changed.returncode, 0, changed.stdout)
+        self.assertNotEqual((work / "shared/bwa/hg19.complete").read_bytes(), before)
+        self.assertFalse((work / "bam/B001.bam").exists())
+        self.assertFalse((work / "counts/B001.tsv").exists())
 
     def test_9_incomplete_cohort(self):
         result = self.run_sh(EXPECTED_BLOOD="29", EXPECTED_TUMOR="38")

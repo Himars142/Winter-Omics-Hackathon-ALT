@@ -32,28 +32,28 @@ tumor: 2324997 reads, median 5' offset over amplicons -4 nt, 57.1% start at the 
 
 ## Least stable regions (carrier-free samples)
 
-| instability_rank | gene | chrom | start | base | length | n_samples | n_carrier_like | noise_mean | noise_median | noise_sd | raw_mean | share_m1 | share_p1 | noise_fwd | noise_rev |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | ERBB4 | chr2 | 212578379 | A | 14 | 35 | 8 | 95.7 | 96.2 | 2.68 | 95.8 | 15.5 | 1.15 | 93.8 | 96.1 |
-| 2 | ATM | chr11 | 108204733 | T | 8 | 60 | 0 | 43.8 | 43.6 | 10.2 | 43.8 | 42.5 | 3.77 | 36.9 | 57.3 |
-| 3 | PDGFRA | chr4 | 55144123 | G | 4 | 67 | 0 | 36.3 | 39.7 | 9.06 | 36.3 | 39.9 | 0.185 | 1.15 | 85.8 |
-| 4 | ATM | chr11 | 108204717 | T | 8 | 60 | 2 | 34.9 | 33.8 | 5.9 | 35.4 | 28.9 | 6.76 | 38.2 | 35 |
-| 5 | PTEN | chr10 | 89711833 | T | 8 | 67 | 0 | 31.6 | 31.2 | 4.68 | 31.6 | 25.5 | 4.04 | 15.2 | 50.2 |
-| 6 | PTEN | chr10 | 89711855 | T | 8 | 67 | 0 | 25.7 | 24.9 | 3.91 | 25.7 | 12.3 | 11.9 | 17.1 | 30.9 |
-| 7 | KDR | chr4 | 55979651 | A | 7 | 67 | 0 | 25.7 | 25.1 | 3.97 | 25.7 | 19.6 | 4.16 | 66.2 | 10.1 |
-| 8 | SMAD4 | chr18 | 48575746 | T | 7 | 67 | 0 | 23.1 | 20.6 | 4.65 | 23.1 | 15.9 | 4.47 | 13.1 | 27.7 |
-| 9 | TP53 | chr17 | 7579409 | G | 4 | 67 | 0 | 23 | 24.3 | 5.03 | 23 | 24.2 | 0.685 | 1.4 | 50.1 |
-| 10 | KDR | chr4 | 55962565 | G | 4 | 67 | 0 | 22.2 | 21.5 | 6.62 | 22.2 | 20.1 | 0.265 | 41.1 | 0.927 |
-| 11 | SMAD4 | chr18 | 48584652 | A | 6 | 67 | 0 | 21.4 | 20.7 | 3.78 | 21.4 | 19.1 | 1.77 | 31.6 | 8.5 |
-| 12 | TP53 | chr17 | 7579432 | G | 4 | 67 | 0 | 21.4 | 21.6 | 5.02 | 21.4 | 21.9 | 0.146 | 0.707 | 40.7 |
-| 13 | ATM | chr11 | 108123615 | T | 6 | 67 | 0 | 21.3 | 21.4 | 5.2 | 21.3 | 19.5 | 3.61 | 8.35 | 34.5 |
-| 14 | STK11 | chr19 | 1221245 | G | 4 | 67 | 4 | 21.3 | 19.6 | 6.27 | 22.9 | 20.9 | 0.0634 | 3.67 | 21.3 |
-| 15 | TP53 | chr17 | 7579470 | G | 6 | 31 | 0 | 19.7 | 20.6 | 9.02 | 19.7 | 9.81 | 4.61 | 19.8 | 10.3 |
-| 16 | SMARCB1 | chr22 | 24134056 | A | 7 | 67 | 0 | 19.3 | 18.7 | 2.64 | 19.3 | 8.08 | 10.9 | 18.1 | 20.3 |
-| 17 | EGFR | chr7 | 55241604 | C | 7 | 67 | 1 | 18.7 | 17.7 | 4.62 | 19 | 10.3 | 6.03 | 14 | 18.8 |
-| 18 | ABL1 | chr9 | 133747498 | T | 7 | 67 | 0 | 18.7 | 17.8 | 3.78 | 18.7 | 7.84 | 9.14 | 13.1 | 22.3 |
-| 19 | ABL1 | chr9 | 133748263 | C | 5 | 67 | 0 | 18.3 | 17.6 | 4.31 | 18.3 | 16.1 | 1.06 | 37.8 | 3.65 |
-| 20 | ATM | chr11 | 108172364 | T | 7 | 67 | 0 | 17.9 | 17.5 | 1.88 | 17.9 | 13.2 | 4.49 | 13.1 | 23.9 |
+| instability_rank | gene | chrom | start | base | length | n_samples | n_carrier_like | n_noise | noise_mean | noise_median | noise_sd | raw_mean | share_m1 | share_p1 | noise_fwd | noise_rev |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | ERBB4 | chr2 | 212578379 | A | 14 | 35 | 8 | 27 | 95.7 | 96.2 | 2.68 | 95.8 | 15.5 | 1.15 | 93.8 | 96.1 |
+| 2 | ATM | chr11 | 108204733 | T | 8 | 60 | 0 | 60 | 43.8 | 43.6 | 10.2 | 43.8 | 42.5 | 3.77 | 36.9 | 57.3 |
+| 3 | PDGFRA | chr4 | 55144123 | G | 4 | 67 | 0 | 67 | 36.3 | 39.7 | 9.06 | 36.3 | 39.9 | 0.185 | 1.15 | 85.8 |
+| 4 | ATM | chr11 | 108204717 | T | 8 | 60 | 2 | 58 | 34.9 | 33.8 | 5.9 | 35.4 | 28.9 | 6.76 | 38.2 | 35 |
+| 5 | PTEN | chr10 | 89711833 | T | 8 | 67 | 0 | 67 | 31.6 | 31.2 | 4.68 | 31.6 | 25.5 | 4.04 | 15.2 | 50.2 |
+| 6 | PTEN | chr10 | 89711855 | T | 8 | 67 | 0 | 67 | 25.7 | 24.9 | 3.91 | 25.7 | 12.3 | 11.9 | 17.1 | 30.9 |
+| 7 | KDR | chr4 | 55979651 | A | 7 | 67 | 0 | 67 | 25.7 | 25.1 | 3.97 | 25.7 | 19.6 | 4.16 | 66.2 | 10.1 |
+| 8 | SMAD4 | chr18 | 48575746 | T | 7 | 67 | 0 | 67 | 23.1 | 20.6 | 4.65 | 23.1 | 15.9 | 4.47 | 13.1 | 27.7 |
+| 9 | TP53 | chr17 | 7579409 | G | 4 | 67 | 0 | 67 | 23 | 24.3 | 5.03 | 23 | 24.2 | 0.685 | 1.4 | 50.1 |
+| 10 | KDR | chr4 | 55962565 | G | 4 | 67 | 0 | 67 | 22.2 | 21.5 | 6.62 | 22.2 | 20.1 | 0.265 | 41.1 | 0.927 |
+| 11 | SMAD4 | chr18 | 48584652 | A | 6 | 67 | 0 | 67 | 21.4 | 20.7 | 3.78 | 21.4 | 19.1 | 1.77 | 31.6 | 8.5 |
+| 12 | TP53 | chr17 | 7579432 | G | 4 | 67 | 0 | 67 | 21.4 | 21.6 | 5.02 | 21.4 | 21.9 | 0.146 | 0.707 | 40.7 |
+| 13 | ATM | chr11 | 108123615 | T | 6 | 67 | 0 | 67 | 21.3 | 21.4 | 5.2 | 21.3 | 19.5 | 3.61 | 8.35 | 34.5 |
+| 14 | STK11 | chr19 | 1221245 | G | 4 | 67 | 4 | 63 | 21.3 | 19.6 | 6.27 | 22.9 | 20.9 | 0.0634 | 3.67 | 21.3 |
+| 15 | TP53 | chr17 | 7579470 | G | 6 | 31 | 0 | 31 | 19.7 | 20.6 | 9.02 | 19.7 | 9.81 | 4.61 | 19.8 | 10.3 |
+| 16 | SMARCB1 | chr22 | 24134056 | A | 7 | 67 | 0 | 67 | 19.3 | 18.7 | 2.64 | 19.3 | 8.08 | 10.9 | 18.1 | 20.3 |
+| 17 | EGFR | chr7 | 55241604 | C | 7 | 67 | 1 | 66 | 18.7 | 17.7 | 4.62 | 19 | 10.3 | 6.03 | 14 | 18.8 |
+| 18 | ABL1 | chr9 | 133747498 | T | 7 | 67 | 0 | 67 | 18.7 | 17.8 | 3.78 | 18.7 | 7.84 | 9.14 | 13.1 | 22.3 |
+| 19 | ABL1 | chr9 | 133748263 | C | 5 | 67 | 0 | 67 | 18.3 | 17.6 | 4.31 | 18.3 | 16.1 | 1.06 | 37.8 | 3.65 |
+| 20 | ATM | chr11 | 108172364 | T | 7 | 67 | 0 | 67 | 17.9 | 17.5 | 1.88 | 17.9 | 13.2 | 4.49 | 13.1 | 23.9 |
 
 ![](fig1_top_unstable.png)
 
@@ -82,41 +82,49 @@ Log-linear model over 406 sites (R2 = 0.55); sites are treated as independent, s
 | +10% GC in the 20 flanking nt | 1.01 | 0.968 | 1.05 |
 | +10 nt from the amplicon edge (capped at 30) | 0.983 | 0.931 | 1.04 |
 
+## Classification of observed alleles
+
+Counts are sample–allele observations at depth ≥100 with alternate reads. Unclassified rows are withheld from the three predicted classes. Somatic calls are candidates in unmatched samples.
+
+| group | noise | germline_heterozygous | somatic | unclassified |
+|---|---|---|---|---|
+| blood | 22738 | 1 | 0 | 1110 |
+| tumor | 30836 | 0 | 7 | 1580 |
+
+### Noise by evidence
+
+| group | noise_reason | observations |
+|---|---|---|
+| blood | background | 22723 |
+| blood | strand_background | 7 |
+| blood | strand_support | 8 |
+| tumor | background | 30808 |
+| tumor | strand_background | 5 |
+| tumor | strand_support | 23 |
+
 ## Variants (cohort level, no sample ids)
 
 ### blood_lowaf_technical_or_mosaic
 
-| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | noise_mu | confidence | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| PTEN | HP_chr10_89692981_G4 | 1 | blood | 1 | 29 | 0.0395 | 0.0395 | 0.0395 | 43 | 0.163 | 0.0145 | low | 29 | 0 | absent |  | . |
-| TP53 | HP_chr17_7573908_G4 | 1 | blood | 1 | 29 | 0.0387 | 0.0387 | 0.0387 | 58 | 0.759 | 0.0102 | low | 29 | 0 | absent |  | . |
-| ALK | HP_chr2_29443611_C6 | -1 | blood | 1 | 29 | 0.13 | 0.13 | 0.13 | 30 | 0.667 | 0.0455 | low | 29 | 0 | absent |  | . |
-| VHL | HP_chr3_10188296_T5 | -1 | blood | 1 | 29 | 0.138 | 0.138 | 0.138 | 107 | 0.243 | 0.0672 | low | 29 | 0 | absent |  | COSM14410,COSM17735 |
-| PIK3CA | HP_chr3_178927954_T5 | -1 | blood | 1 | 29 | 0.103 | 0.103 | 0.103 | 32 | 0.375 | 0.0307 | low | 29 | 0 | absent |  | . |
-| PDGFRA | HP_chr4_55151995_T4 | -1 | blood | 1 | 29 | 0.037 | 0.037 | 0.037 | 73 | 0.288 | 0.0173 | low | 29 | 0 | absent |  | . |
-| APC | HP_chr5_112175377_A4 | 1 | blood | 1 | 29 | 0.0905 | 0.0905 | 0.0905 | 73 | 0.123 | 0.0313 | low | 29 | 0 | absent |  | COSM41607 |
-| CSF1R | HP_chr5_149452996_C5 | 1 | blood | 1 | 29 | 0.112 | 0.112 | 0.112 | 187 | 0.877 | 0.0537 | low | 29 | 0 | absent |  | . |
-| EZH2 | HP_chr7_148508773_C5 | -1 | blood | 1 | 29 | 0.0422 | 0.0422 | 0.0422 | 45 | 0.222 | 0.0112 | low | 29 | 0 | absent |  | . |
+| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | adjusted_mu_median | q_max | quality_gap_median | confidence | n_sample_review | blood_offband | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ALK | HP_chr2_29443611_C6 | -1 | blood | 1 | 29 | 0.13 | 0.13 | 0.13 | 30 | 0.667 | 0.0455 | 0.00065 | 3.73 | low | 1 | 1 | 29 | 0 | absent |  | . |
+| PIK3CA | HP_chr3_178927954_T5 | -1 | blood | 1 | 29 | 0.103 | 0.103 | 0.103 | 32 | 0.375 | 0.0309 | 1.98e-05 | 3.63 | low | 1 | 1 | 29 | 0 | absent |  | . |
 
 ### germline_het
 
-| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | noise_mu | confidence | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| PTEN | HP_chr10_89720811_A6 | 1 | blood | 1 | 29 | 0.524 | 0.524 | 0.524 | 266 | 0.297 | 0.0258 | high | 29 | 1 | absent |  | COSM23626,COSM4990,COSM4994 |
+| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | adjusted_mu_median | q_max | quality_gap_median | confidence | n_sample_review | blood_offband | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| PTEN | HP_chr10_89720811_A6 | 1 | blood | 1 | 29 | 0.524 | 0.524 | 0.524 | 266 | 0.297 | 0.0259 | 6.37e-256 | -0.0915 | high | 0 | 0 | 29 | 1 | absent |  | COSM23626,COSM4990,COSM4994 |
 
 ### likely_somatic
 
-| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | noise_mu | confidence | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| PTEN | HP_chr10_89624199_T5 | -1 | tumor | 1 | 38 | 0.0991 | 0.0991 | 0.0991 | 141 | 0.894 | 0.0354 | medium | 29 | 0 | absent |  | . |
-| ATM | HP_chr11_108117816_A4 | 1 | tumor | 1 | 38 | 0.0492 | 0.0492 | 0.0492 | 30 | 0.9 | 0.00715 | low | 29 | 0 | absent |  | . |
-| ATM | HP_chr11_108119861_T4 | 1 | tumor | 1 | 38 | 0.0716 | 0.0716 | 0.0716 | 35 | 0.857 | 0.0154 | medium | 29 | 0 | absent |  | . |
-| FLT3 | HP_chr13_28592607_C4 | -1 | tumor | 1 | 38 | 0.0902 | 0.0902 | 0.0902 | 236 | 0.157 | 0.0369 | medium | 29 | 0 | absent |  | . |
-| ERBB2 | HP_chr17_37881448_G5 | -1 | tumor | 1 | 38 | 0.167 | 0.167 | 0.167 | 118 | 0.322 | 0.0858 | medium | 29 | 0 | absent |  | . |
-| ALK | HP_chr2_29443611_C6 | -1 | tumor | 1 | 38 | 0.191 | 0.191 | 0.191 | 170 | 0.612 | 0.0508 | medium | 29 | 0 | absent |  | . |
-| VHL | HP_chr3_10188296_T5 | -1 | tumor | 1 | 38 | 0.121 | 0.121 | 0.121 | 195 | 0.159 | 0.0482 | high | 29 | 0 | absent |  | COSM14410,COSM17735 |
-| PIK3CA | HP_chr3_178916780_C5 | -1 | tumor | 1 | 38 | 0.0915 | 0.0915 | 0.0915 | 134 | 0.313 | 0.0221 | medium | 29 | 0 | absent |  | . |
-| PIK3CA | HP_chr3_178916856_T6 | -1 | tumor | 1 | 38 | 0.129 | 0.129 | 0.129 | 189 | 0.249 | 0.0479 | medium | 29 | 0 | absent |  | . |
-| APC | HP_chr5_112175377_A4 | 1 | tumor | 1 | 38 | 0.0871 | 0.0871 | 0.0871 | 127 | 0.126 | 0.0228 | high | 29 | 0 | absent |  | COSM41607 |
-| MET | HP_chr7_116411895_T4 | 1 | tumor | 1 | 38 | 0.131 | 0.131 | 0.131 | 93 | 0.226 | 0.0249 | medium | 29 | 0 | absent |  | . |
-| GNAQ | HP_chr9_80409490_C5 | -1 | tumor | 1 | 38 | 0.133 | 0.133 | 0.133 | 215 | 0.153 | 0.0321 | medium | 29 | 0 | absent |  | . |
+| gene | hp_id | delta | group | n_samples | n_tested | af_min | af_median | af_max | alt_reads_min | alt_fwd_share | adjusted_mu_median | q_max | quality_gap_median | confidence | n_sample_review | blood_offband | blood_tested | blood_germline_carriers | gnomad_status | gnomad_af_pass | chpv2_same_allele |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ATM | HP_chr11_108117816_A4 | 1 | tumor | 1 | 38 | 0.0492 | 0.0492 | 0.0492 | 30 | 0.9 | 0.0073 | 6.88e-05 | 3.84 | low | 1 | 0 | 29 | 0 | absent |  | . |
+| FLT3 | HP_chr13_28592607_C4 | -1 | tumor | 1 | 38 | 0.0902 | 0.0902 | 0.0902 | 236 | 0.157 | 0.0369 | 0.000476 | 1.12 | medium | 0 | 0 | 29 | 0 | absent |  | . |
+| ERBB2 | HP_chr17_37881448_G5 | -1 | tumor | 1 | 38 | 0.167 | 0.167 | 0.167 | 118 | 0.322 | 0.0877 | 0.00027 | 1.21 | low | 1 | 0 | 29 | 0 | absent |  | . |
+| ALK | HP_chr2_29443611_C6 | -1 | tumor | 1 | 38 | 0.191 | 0.191 | 0.191 | 170 | 0.612 | 0.0519 | 9.96e-25 | 2.88 | low | 1 | 1 | 29 | 0 | absent |  | . |
+| PIK3CA | HP_chr3_178916780_C5 | -1 | tumor | 1 | 38 | 0.0915 | 0.0915 | 0.0915 | 134 | 0.313 | 0.0226 | 2.45e-09 | 1.74 | low | 1 | 0 | 29 | 0 | absent |  | . |
+| PIK3CA | HP_chr3_178916856_T6 | -1 | tumor | 1 | 38 | 0.129 | 0.129 | 0.129 | 189 | 0.249 | 0.0489 | 8.02e-07 | 1.47 | low | 1 | 0 | 29 | 0 | absent |  | . |
+| MET | HP_chr7_116411895_T4 | 1 | tumor | 1 | 38 | 0.131 | 0.131 | 0.131 | 93 | 0.226 | 0.0254 | 1.45e-16 | 2.84 | low | 1 | 0 | 29 | 0 | absent |  | . |

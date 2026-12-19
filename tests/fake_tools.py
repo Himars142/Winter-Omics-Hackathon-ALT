@@ -15,7 +15,9 @@ def opt(args, name):
 tool, args = sys.argv[1], sys.argv[2:]
 sys.stdout.reconfigure(newline="\n")
 if (tool, args[0]) == ("bwa", "index"):
-    open(opt(args, "-p") + ".bwt", "w").close()
+    for suffix in ("amb", "ann", "bwt", "pac", "sa"):
+        with open(opt(args, "-p") + "." + suffix, "w") as out:
+            out.write("x")
 elif (tool, args[0]) == ("bwa", "mem"):
     while True:
         name = sys.stdin.readline()
@@ -45,5 +47,5 @@ elif args[0] == "index":
 elif args[0] == "quickcheck":
     sys.exit(not os.path.getsize(args[1]))
 elif args[0] == "view":
-    with open(args[-1]) as bam:
+    with open(next(path for path in args if path.endswith(".bam"))) as bam:
         sys.stdout.writelines(bam)

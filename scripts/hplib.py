@@ -31,8 +31,9 @@ COUNT_COLUMNS = [f"{s}_{b}" for s in STRANDS for b in BINS]
 EXTRA_COLUMNS = ["n_edge", "n_misaligned", "n_impure"]
 
 # calling thresholds (documented in docs/METHODS.md; override via env if needed)
+DEFAULT_MAPQ = 20
 MIN_DEPTH = 100      # informative reads required to call
-MIN_ALT = 20         # alt reads required (somatic rule of the task, used for all)
+MIN_ALT = 20         # minimum alternate reads for the candidate screen
 MIN_AF = 0.03        # minimum allele fraction
 MIN_STRAND_ALT = 3   # alt reads required on EACH strand
 STRAND_FRAC = (0.10, 0.90)   # alt reads must not be one-strand dominated
@@ -246,6 +247,9 @@ def fit_beta_binomial(alt, depth):
     """
     np, optimize, special, _ = _stats()
     alt, depth = np.asarray(alt, float), np.asarray(depth, float)
+    if (alt.shape != depth.shape or not np.isfinite(alt).all() or not np.isfinite(depth).all()
+            or (alt < 0).any() or (alt > depth).any()):
+        raise ValueError("Invalid beta-binomial counts")
     if len(alt) == 0 or depth.sum() == 0:
         return 1e-3, 50.0
     mu0 = float(np.clip(alt.sum() / depth.sum(), 2e-5, 0.9))
@@ -256,9 +260,25 @@ def fit_beta_binomial(alt, depth):
         a, b = mu * kappa, (1 - mu) * kappa
         return -(special.betaln(alt + a, depth - alt + b) - special.betaln(a, b)).sum()
 
+    def gradient(x):
+        # Analytic derivatives avoid subtracting nearly equal log likelihoods
+        # at high concentrations.
+        mu, kappa = special.expit(x[0]), np.exp(x[1])
+        a, b = mu * kappa, (1 - mu) * kappa
+        shared = special.digamma(kappa) - special.digamma(depth + kappa)
+        da = (special.digamma(alt + a) - special.digamma(a) + shared).sum()
+        db = (special.digamma(depth - alt + b) - special.digamma(b) + shared).sum()
+        return [(db - da) * a * (1 - mu), -a * da - b * db]
+
     bounds = [(special.logit(1e-5), special.logit(0.95)), (np.log(2.0), np.log(1e6))]
     res = optimize.minimize(nll, [special.logit(mu0), np.log(100.0)],
-                            bounds=bounds, method="L-BFGS-B")
+                            bounds=bounds, method="L-BFGS-B", jac=gradient)
+    if not res.success or not np.isfinite(res.fun) or not np.isfinite(res.x).all():
+        start = res.x if np.isfinite(res.x).all() else [special.logit(mu0), np.log(100.)]
+        res = optimize.minimize(nll, start, bounds=bounds, method="Nelder-Mead",
+                                options={"maxiter": 500})
+        if not res.success or not np.isfinite(res.fun) or not np.isfinite(res.x).all():
+            raise RuntimeError(f"Beta-binomial fit failed after retry: {res.message}")
     return float(special.expit(res.x[0])), float(np.exp(res.x[1]))
 
 
@@ -326,6 +346,8 @@ def bh_adjust(pvalues):
     """Benjamini-Hochberg adjusted p-values (q-values)."""
     np, _, _, _ = _stats()
     p = np.asarray(pvalues, float)
+    if not np.isfinite(p).all() or (p < 0).any() or (p > 1).any():
+        raise ValueError("BH correction requires finite probabilities in [0, 1]")
     n = len(p)
     if n == 0:
         return p
@@ -398,7 +420,7 @@ def label_call(group, band, af, blood_germline_carriers, gnomad_af,
         conf = "low"
     if hotspot_exact:
         why.append("matches CHPv2 hotspot")
-    return "likely_somatic", conf, "off-band AF, tumour-only; " + "; ".join(why)
+    return "likely_somatic", conf, "off-band tumour AF, no germline support; " + "; ".join(why)
 
 
 # ------------------------------------------ external variant -> length change
@@ -442,16 +464,34 @@ def load_runs(path):
     return rows
 
 
-def load_counts(work):
+def load_counts(work, runs=None):
     """All per-sample counts as one DataFrame (one row per sample x homopolymer).
 
     Adds: depth (informative reads), n_<bin> (both strands), discordant
     (length != reference, including |delta| > 2), fwd_frac (strand balance).
     """
     import pandas as pd
+    with open(Path(work) / "samples.tsv") as handle:
+        samples = list(csv.DictReader(handle, delimiter="\t"))
+    if not samples or len({r["sample"] for r in samples}) != len(samples):
+        raise ValueError("Empty sample sheet or duplicate sample IDs")
+    expected = None if runs is None else {r["hp_id"] for r in runs}
+    if runs is not None and len(expected) != len(runs):
+        raise ValueError("Duplicate homopolymer IDs")
     frames = []
-    for row in csv.DictReader(open(Path(work) / "samples.tsv"), delimiter="\t"):
-        df = pd.read_csv(Path(work) / "counts" / f"{row['sample']}.tsv", sep="\t")
+    for row in samples:
+        sample = row["sample"]
+        if row["group"] not in ("blood", "tumor"):
+            raise ValueError(f"Unknown group for {sample}")
+        df = pd.read_csv(Path(work) / "counts" / f"{sample}.tsv", sep="\t")
+        if expected is None:
+            expected = set(df.hp_id)
+        if df.empty or df.hp_id.duplicated().any() or set(df.hp_id) != expected:
+            raise ValueError(f"{sample}: duplicate, missing or unexpected homopolymer IDs")
+        counts = df[COUNT_COLUMNS + EXTRA_COLUMNS]
+        if (not all(pd.api.types.is_integer_dtype(dtype) for dtype in counts.dtypes)
+                or (counts < 0).any().any()):
+            raise ValueError(f"{sample}: expected nonnegative integer counts in every bin")
         df.insert(0, "sample", row["sample"])
         df.insert(1, "group", row["group"])
         frames.append(df)

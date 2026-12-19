@@ -41,10 +41,12 @@ def region_stats(runs, df):
                                    "gene", "amplicon_id", "left_flank", "right_flank")}
         row["n_samples"] = len(deep)
         row["n_low_depth"] = len(part) - len(deep)
-        row["median_depth"] = part["depth"].median()
+        row["median_depth"] = deep["depth"].median()
+        row["median_depth_all"] = part["depth"].median()
         row["median_fwd_frac"] = deep["fwd_frac"].median()
         row["n_carrier_like"] = int(deep["carrier"].sum())
         clean = deep[~deep["carrier"]]
+        row["n_noise"] = len(clean)
         row.update(describe(deep["discordant"], "raw"))
         row.update(describe(clean["discordant"], "noise"))
         for group in ("blood", "tumor"):
@@ -61,6 +63,7 @@ def region_stats(runs, df):
         rows.append(row)
     out = pd.DataFrame(rows)
     out["instability_rank"] = out["noise_mean"].rank(ascending=False, method="min").astype("Int64")
+    out["n_noise"] = out.pop("n_noise")
     return out.sort_values(["instability_rank", "chrom", "start"], na_position="last")
 
 
@@ -97,6 +100,25 @@ def noise_model(runs, df):
     return pd.DataFrame(rows)
 
 
+def split_groups(amplicons):
+    """Keep amplicons connected by a shared run in the same evaluation group."""
+    parent = {}
+
+    def root(x):
+        parent.setdefault(x, x)
+        while x != parent[x]:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for ids in amplicons:
+        first, *others = ids.split(";")
+        for other in others:
+            a, b = root(first), root(other)
+            parent[max(a, b)] = min(a, b)
+    return [root(ids.split(";")[0]) for ids in amplicons]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--work", type=Path, default=env_path("WORK_DIR", "work"))
@@ -104,7 +126,7 @@ def main():
     args = ap.parse_args()
 
     runs = load_runs(args.results / "homopolymers/main.tsv")
-    df = load_counts(args.work)
+    df = load_counts(args.work, runs)
     df["carrier"] = mark_carriers(df)
     out = args.results / "cohort"
     out.mkdir(parents=True, exist_ok=True)
@@ -112,6 +134,15 @@ def main():
     stats = region_stats(runs, df)
     stats.to_csv(out / "region_stats.tsv", sep="\t", index=False, float_format="%.5g",
                  lineterminator="\n")
+    # Keep sequence-only predictors and measured outcomes separate. hp_id
+    # is the join key. Group related amplicons together during evaluation.
+    features = pd.DataFrame(runs)[["hp_id", "base", "length", "left_flank", "right_flank",
+                      "edge_distance", "gene", "amplicon_id"]].copy()
+    features["split_group"] = split_groups(features.amplicon_id)
+    features.to_csv(out / "site_context.tsv", sep="\t", index=False, lineterminator="\n")
+    stats.loc[stats.n_noise > 0, ["hp_id", "noise_mean", "n_noise", "noise_blood_mean",
+                                "n_blood", "noise_tumor_mean", "n_tumor"]].to_csv(
+        out / "site_targets.tsv", sep="\t", index=False, float_format="%.5g", lineterminator="\n")
     model = noise_model(runs, df)
     model.to_csv(out / "noise_model.tsv", sep="\t", index=False, float_format="%.6g",
                  lineterminator="\n")

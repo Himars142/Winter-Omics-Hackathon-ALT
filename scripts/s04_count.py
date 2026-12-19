@@ -17,7 +17,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from hplib import (COUNT_COLUMNS, EXTRA_COLUMNS, ReadCounter, env_path, load_runs,
+from hplib import (DEFAULT_MAPQ, COUNT_COLUMNS, EXTRA_COLUMNS, ReadCounter, env_path, load_runs,
                    samtools_cmd)
 
 
@@ -47,12 +47,20 @@ def main():
     ap.add_argument("--work", type=Path, default=env_path("WORK_DIR", "work"))
     ap.add_argument("--results", type=Path, default=env_path("RESULTS_DIR", "results"))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("THREADS", 2)))
-    ap.add_argument("--min-mapq", type=int, default=20)
+    ap.add_argument("--min-mapq", type=int, default=int(os.getenv("MIN_MAPQ", DEFAULT_MAPQ)))
     args = ap.parse_args()
 
     runs = load_runs(args.results / "homopolymers/main.tsv")
     out_dir = args.work / "counts"
     out_dir.mkdir(parents=True, exist_ok=True)
+    meta = out_dir / "min_mapq.txt"
+    previous = int(meta.read_text()) if meta.exists() else DEFAULT_MAPQ
+    if not 0 <= args.min_mapq <= 255:
+        ap.error("min-mapq must be between 0 and 255")
+    if previous != args.min_mapq:
+        for path in out_dir.glob("[BT][0-9]*.tsv"):
+            path.unlink()
+    meta.write_text(str(args.min_mapq) + "\n")
     jobs = []
     for row in csv.DictReader(open(args.work / "samples.tsv"), delimiter="\t"):
         out = out_dir / f"{row['sample']}.tsv"

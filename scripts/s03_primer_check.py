@@ -13,6 +13,7 @@ such as adapters. Output is pooled over samples: nothing per patient.
 """
 import argparse
 import csv
+import os
 import subprocess
 import sys
 from bisect import bisect_left
@@ -20,7 +21,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
-from hplib import env_path, parse_cigar, ref_end_of, samtools_cmd
+from hplib import DEFAULT_MAPQ, env_path, parse_cigar, ref_end_of, samtools_cmd
 
 CLIP = 5        # soft clip of >= 5 nt counts as technical/poorly mapping end
 NEAR = 3        # "at the border" = within 3 nt
@@ -55,7 +56,7 @@ def main():
     ap.add_argument("--work", type=Path, default=work)
     ap.add_argument("--results", type=Path, default=env_path("RESULTS_DIR", "results"))
     ap.add_argument("--samples-per-group", type=int, default=5)
-    ap.add_argument("--min-mapq", type=int, default=20)
+    ap.add_argument("--min-mapq", type=int, default=int(os.getenv("MIN_MAPQ", DEFAULT_MAPQ)))
     args = ap.parse_args()
 
     panel_bed = args.work / "ref/panel.bed"

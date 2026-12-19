@@ -15,6 +15,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DATA_DIR="${DATA_DIR:-$REPO/data}"          # tumor/ blood/ hg19.fasta + BEDs, or a zip
 export WORK_DIR="${WORK_DIR:-$REPO/work}"          # BAMs, index, per-patient tables (never committed)
 export RESULTS_DIR="${RESULTS_DIR:-$REPO/results}" # cohort-level outputs only
+export MIN_MAPQ="${MIN_MAPQ:-20}"
 export THREADS="${THREADS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 SMOKE="${SMOKE:-0}"
 export EXPECTED_BLOOD="${EXPECTED_BLOOD:-29}" EXPECTED_TUMOR="${EXPECTED_TUMOR:-38}"
@@ -68,12 +69,18 @@ step_data() {
 }
 
 # bwa index: single-threaded, about 1-1.5 h, ~5 GB RAM; needed once
+index_current() {
+  local ext
+  cmp -s "$WORK_DIR/ref/reference.sha256" "$IDX.complete" || return 1
+  for ext in amb ann bwt pac sa; do [ -s "$IDX.$ext" ] || return 1; done
+}
 step_index() {
-  [ -f "$IDX.complete" ] && return
+  if index_current; then return; fi
+  rm -f "$IDX.complete"
   mkdir -p "$(dirname "$IDX")"
   log "building the bwa index (long, once)"
   bwa index -p "$IDX" "$REF" 2> "$WORK_DIR/logs/bwa_index.log"
-  touch "$IDX.complete"
+  cp "$WORK_DIR/ref/reference.sha256" "$IDX.complete"
 }
 
 step_homopolymers() {
@@ -135,7 +142,7 @@ for s in "$@"; do
   [[ " ${STEPS[*]} " == *" $s "* ]] || die "unknown step '$s' (steps: ${STEPS[*]})"
 done
 # one run at a time: two would overwrite each other's files
-LOCK="$WORK_DIR/run.lock"
+LOCK="$SHARED/run.lock"
 mkdir "$LOCK" 2>/dev/null ||
   die "another run.sh is active (if not - e.g. after a power cut - delete the folder $LOCK)"
 exec > >(tee -a "$WORK_DIR/logs/run.log") 2>&1
@@ -157,6 +164,7 @@ invalidate_from() {
 # Verify inputs even on a fully cached run. A new manifest clears all markers.
 if need data "$@"; then invalidate_from data; fi
 step_data
+if ! index_current; then rm -f "$DONE/index"; fi
 if [ ! -f "$DONE/data" ]; then
   date '+%F %T' > "$DONE/data"
 fi
@@ -167,15 +175,17 @@ for s in "${STEPS[@]}"; do
     continue
   fi
   case "$s" in
-    primers|count) required=align ;;
+    primers) required=align ;;
+    count) required="align homopolymers" ;;
     cohort) required=count ;;
-    call) required=cohort ;;
+    gnomad) required=homopolymers ;;
+    call) required="cohort gnomad" ;;
     report) required=call ;;
     *) required="" ;;
   esac
-  if [ -n "$required" ] && [ ! -f "$DONE/$required" ]; then
-    die "$s requires a completed $required step. Run bash run.sh to resume."
-  fi
+  for dependency in $required; do
+    [ -f "$DONE/$dependency" ] || die "$s requires a completed $dependency step. Run bash run.sh to resume."
+  done
   invalidate_from "$s"
   if [ "$s" = align ]; then step_index; fi
   if [ "$s" = count ] && [ $# -gt 0 ]; then rm -rf "$WORK_DIR/counts"; fi
