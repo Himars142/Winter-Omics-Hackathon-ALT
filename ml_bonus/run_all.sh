@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# reproduce the whole ml bonus from the team's results in one command.
-# usage: bash run_all.sh <ml-private dir> <dataset dir with hg19.fasta and the beds>
+# Run from the repository root with the unpacked private package and reference directory.
 set -euo pipefail
 
 PRIVATE="${1:?path to ml-private}"
@@ -24,7 +23,7 @@ echo "== phase 3: final model, shap, rules, cosmic"
     --hotspots "$DATA/hotspot_region_Ion_AmpliSeq_CHPv2_Hotspots.bed" --outdir "$WORK/phase3"
 
 echo "== phase 3b: score the panel from the reference only"
-"$PY" -W ignore score.py --fasta "$DATA/hg19.fasta" --bed "$DATA/OncoPanel_Hotspot_210_Designed.bed" \
+"$PY" score.py --fasta "$DATA/hg19.fasta" --bed "$DATA/OncoPanel_Hotspot_210_Designed.bed" \
     --hotspots "$DATA/hotspot_region_Ion_AmpliSeq_CHPv2_Hotspots.bed" \
     --modeldir "$WORK/phase3" --out "$WORK/phase3/panel_risk.tsv"
 

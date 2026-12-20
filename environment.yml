@@ -1,5 +1,5 @@
 # conda env create -f environment.yml && conda activate homopolymers
-# bwa and samtools exist for Linux and macOS; on Windows use WSL2 (README).
+# bwa and samtools exist for Linux and macOS; on Windows use WSL2 (docs/RUNBOOK.md).
 name: homopolymers
 channels: [conda-forge, bioconda]
 dependencies:

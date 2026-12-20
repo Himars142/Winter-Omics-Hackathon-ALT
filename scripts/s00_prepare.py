@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Step 00: harmonise chromosome names and build the sample sheet.
 
   * compares the contig names of the reference (.fai) with both BED files and,
@@ -9,6 +8,7 @@
 
 The panel's sex-chromosome content is reported as well (see docs/METHODS.md).
 """
+
 import argparse
 import csv
 import hashlib
@@ -85,6 +85,7 @@ def sample_sheet(data_dir):
 def check_inputs(args):
     """Invalidate old results before reusing a sample ID with different reads."""
     done = args.work / ".done"
+
     def invalidate():
         if done.exists():
             for marker in done.iterdir():
@@ -96,14 +97,16 @@ def check_inputs(args):
         counts = Counter(r["group"] for r in rows)
         expected = {"blood": args.expected_blood, "tumor": args.expected_tumor}
         if args.smoke:
-            rows = [r for group in expected for r in
-                    [x for x in rows if x["group"] == group][:2]]
+            rows = [r for group in expected for r in [x for x in rows if x["group"] == group][:2]]
             valid = len(rows) == 4
         else:
             valid = counts == expected and min(expected.values()) > 0
         if not valid:
-            target = "at least 2 per group" if args.smoke else (
-                f"{expected['blood']} blood, {expected['tumor']} tumor")
+            target = (
+                "at least 2 per group"
+                if args.smoke
+                else (f"{expected['blood']} blood, {expected['tumor']} tumor")
+            )
             sys.exit(f"expected {target}, found {counts['blood']} blood, {counts['tumor']} tumor")
         manifest = {}
         for row in rows:
@@ -111,7 +114,10 @@ def check_inputs(args):
             if not path.stat().st_size:
                 sys.exit(f"empty FASTQ for {row['sample']}")
             with path.open("rb") as handle:
-                manifest[row["sample"]] = [str(path.resolve()), hashlib.file_digest(handle, "sha256").hexdigest()]
+                manifest[row["sample"]] = [
+                    str(path.resolve()),
+                    hashlib.file_digest(handle, "sha256").hexdigest(),
+                ]
     except (SystemExit, OSError):
         invalidate()
         raise
@@ -142,38 +148,70 @@ def verify_cache(args, samples):
     done = w / ".done"
     state = w / "inputs.json"
     old = json.loads(state.read_text()) if state.exists() else {}
-    inputs = {"reference": digest(args.reference), "panel": digest(args.panel),
-              "hotspots": digest(args.hotspots), "results": str(r.resolve()),
-              "min_mapq": int(os.environ.get("MIN_MAPQ", DEFAULT_MAPQ))}
+    inputs = {
+        "reference": digest(args.reference),
+        "panel": digest(args.panel),
+        "hotspots": digest(args.hotspots),
+        "results": str(r.resolve()),
+        "min_mapq": int(os.environ.get("MIN_MAPQ", DEFAULT_MAPQ)),
+    }
     if not 0 <= inputs["min_mapq"] <= 255:
         sys.exit("MIN_MAPQ must be between 0 and 255")
     ref_changed = old.get("reference") != inputs["reference"]
     panel_changed = old.get("panel") != inputs["panel"]
     meta = w / "counts/min_mapq.txt"
-    mapq_changed = (old.get("min_mapq") != inputs["min_mapq"] or
-                    (meta.is_file() and meta.read_text().strip() != str(inputs["min_mapq"])))
+    mapq_changed = old.get("min_mapq") != inputs["min_mapq"] or (
+        meta.is_file() and meta.read_text().strip() != str(inputs["min_mapq"])
+    )
     required = {
-        "data": [w / "samples.tsv", w / "ref/panel.bed", w / "ref/hotspots.bed",
-                 w / "ref/reference.sha256", r / "qc/naming_check.txt"],
+        "data": [
+            w / "samples.tsv",
+            w / "ref/panel.bed",
+            w / "ref/hotspots.bed",
+            w / "ref/reference.sha256",
+            r / "qc/naming_check.txt",
+        ],
         "index": [],  # The shared index has its own reference digest in run.sh.
-        "homopolymers": [r / "homopolymers/main.tsv", r / "homopolymers/edge_exceptions.tsv",
-                         r / "deliverables/Homopolymer_Hotspots.bed"],
-        "align": [], "primers": [r / "qc/primer_check.txt", r / "qc/primer_check_amplicons.tsv"],
+        "homopolymers": [
+            r / "homopolymers/main.tsv",
+            r / "homopolymers/edge_exceptions.tsv",
+            r / "deliverables/Homopolymer_Hotspots.bed",
+        ],
+        "align": [],
+        "primers": [r / "qc/primer_check.txt", r / "qc/primer_check_amplicons.tsv"],
         "count": [w / "counts/min_mapq.txt"],
-        "cohort": [w / "sample_qc.tsv", r / "qc/sample_qc_summary.tsv",
-                   *[r / "cohort" / f"{x}.tsv" for x in
-                     ("region_stats", "noise_model", "site_context", "site_targets")]],
+        "cohort": [
+            w / "sample_qc.tsv",
+            r / "qc/sample_qc_summary.tsv",
+            *[
+                r / "cohort" / f"{x}.tsv"
+                for x in ("region_stats", "noise_model", "site_context", "site_targets")
+            ],
+        ],
         "gnomad": [r / "cohort/gnomad.tsv"],
-        "call": [r / "deliverables/cohort_stats.tsv", r / "variants/variant_summary.tsv",
-                 r / "variants/noise_summary.tsv",
-                 *[w / "calls" / f"{x}.tsv" for x in ("classification", "observed_alleles",
-                   "sample_summary", "calls_per_sample", "rejected_candidates")]],
+        "call": [
+            r / "deliverables/cohort_stats.tsv",
+            r / "variants/variant_summary.tsv",
+            r / "variants/noise_summary.tsv",
+            *[
+                w / "calls" / f"{x}.tsv"
+                for x in (
+                    "classification",
+                    "observed_alleles",
+                    "sample_summary",
+                    "calls_per_sample",
+                    "rejected_candidates",
+                )
+            ],
+        ],
         "report": [r / "report/auto_summary.md"],
     }
     report = required["report"][0]
     if report.is_file():
-        required["report"].extend(report.parent / name for name in
-                                  re.findall(r"!\[\]\((fig\w+\.png)\)", report.read_text()))
+        required["report"].extend(
+            report.parent / name
+            for name in re.findall(r"!\[\]\((fig\w+\.png)\)", report.read_text())
+        )
     obsolete = []
     for row in samples:
         name = row["sample"]
@@ -183,9 +221,13 @@ def verify_cache(args, samples):
         required["count"].append(count)
         if ref_changed:
             obsolete.extend(bam)
-        if (ref_changed or panel_changed or mapq_changed or
-                any(not f.is_file() or not f.stat().st_size for f in bam)
-                or (count.exists() and not count.stat().st_size)):
+        if (
+            ref_changed
+            or panel_changed
+            or mapq_changed
+            or any(not f.is_file() or not f.stat().st_size for f in bam)
+            or (count.exists() and not count.stat().st_size)
+        ):
             obsolete.append(count)
     stale = inputs != old or mapq_changed
     for stage, paths in required.items():
@@ -214,8 +256,14 @@ def main():
     samples = check_inputs(args)
     inputs, ref_changed, obsolete = verify_cache(args, samples)
     index = Path(str(args.reference) + ".fai")
-    if (args.resume and not obsolete and (args.work / ".done/data").exists() and index.exists()
-            and index.stat().st_size and index.stat().st_mtime_ns >= args.reference.stat().st_mtime_ns):
+    if (
+        args.resume
+        and not obsolete
+        and (args.work / ".done/data").exists()
+        and index.exists()
+        and index.stat().st_size
+        and index.stat().st_mtime_ns >= args.reference.stat().st_mtime_ns
+    ):
         return
 
     ref_dir = args.work / "ref"
@@ -223,18 +271,29 @@ def main():
     ref_dir.mkdir(parents=True, exist_ok=True)
     qc_dir.mkdir(parents=True, exist_ok=True)
 
-    if (ref_changed or not index.exists() or not index.stat().st_size
-            or index.stat().st_mtime_ns < args.reference.stat().st_mtime_ns):
+    if (
+        ref_changed
+        or not index.exists()
+        or not index.stat().st_size
+        or index.stat().st_mtime_ns < args.reference.stat().st_mtime_ns
+    ):
         subprocess.run([*samtools_cmd(), "faidx", str(args.reference)], check=True)
-    contigs = Fasta(args.reference).contigs()
+    with Fasta(args.reference) as reference:
+        contigs = reference.contigs()
     report = [f"reference contigs: {len(contigs)} (e.g. {', '.join(list(contigs)[:3])})"]
     fatal = False
-    for label, src, dst in (("panel", args.panel, "panel.bed"),
-                            ("CHPv2 hotspots", args.hotspots, "hotspots.bed")):
-        rows, renamed, missing, beyond, chroms = harmonise(src, ref_dir / dst, contigs, hotspots=label != "panel")
-        report.append(f"{label}: {rows} rows, {renamed} renamed, "
-                      f"{sum(missing.values())} on contigs missing from the reference, "
-                      f"{beyond} past a contig end")
+    for label, src, dst in (
+        ("panel", args.panel, "panel.bed"),
+        ("CHPv2 hotspots", args.hotspots, "hotspots.bed"),
+    ):
+        rows, renamed, missing, beyond, chroms = harmonise(
+            src, ref_dir / dst, contigs, hotspots=label != "panel"
+        )
+        report.append(
+            f"{label}: {rows} rows, {renamed} renamed, "
+            f"{sum(missing.values())} on contigs missing from the reference, "
+            f"{beyond} past a contig end"
+        )
         sex = {c: n for c, n in chroms.items() if c.removeprefix("chr") in "XY"}
         report.append(f"{label}: chrX/chrY rows = {sex or 'none'}")
         fatal |= bool(missing) or bool(beyond)
@@ -243,8 +302,9 @@ def main():
     report.append("VERDICT: " + ("PROBLEM - see above" if fatal else "names consistent"))
 
     with open(args.work / "samples.tsv", "w", newline="\n") as out:
-        writer = csv.DictWriter(out, ["sample", "group", "fastq"], delimiter="\t",
-                                lineterminator="\n")
+        writer = csv.DictWriter(
+            out, ["sample", "group", "fastq"], delimiter="\t", lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(samples)
     text = "\n".join(report) + "\n"

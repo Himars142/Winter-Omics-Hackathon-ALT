@@ -2,7 +2,7 @@
 # One script for the whole analysis. Every step is resumable.
 #
 #   ./run.sh              run everything that is not done yet
-#   ./run.sh count call   re-run the named steps (later steps become "not done")
+#   ./run.sh call report   re-run the named steps (later steps become "not done")
 #   ./run.sh status       what is done, how many BAMs/counts exist, last log lines
 #   SMOKE=1 ./run.sh      quick technical test: 2+2 samples, 50k reads each,
 #                         written to $WORK_DIR/smoke (never mixes with real results)
@@ -10,6 +10,7 @@
 # Paths come from the environment or from config.env (see config.example.env).
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
 [ -f "$REPO/config.env" ] && source "$REPO/config.env"
 
 export DATA_DIR="${DATA_DIR:-$REPO/data}"          # tumor/ blood/ hg19.fasta + BEDs, or a zip
@@ -21,7 +22,8 @@ SMOKE="${SMOKE:-0}"
 export EXPECTED_BLOOD="${EXPECTED_BLOOD:-29}" EXPECTED_TUMOR="${EXPECTED_TUMOR:-38}"
 SHARED="$WORK_DIR/shared"                          # unpacked data + bwa index (smoke and real runs)
 if [ "$SMOKE" = 1 ]; then
-  WORK_DIR="$WORK_DIR/smoke"; RESULTS_DIR="$WORK_DIR/results"
+  WORK_DIR="$WORK_DIR/smoke"
+  RESULTS_DIR="$WORK_DIR/results"
 fi
 STEPS=(data index homopolymers align primers count cohort gnomad call report)
 DONE="$WORK_DIR/.done"
@@ -32,24 +34,31 @@ PY="${PYTHON:-python3}"
 log() { echo "[$(date '+%F %T')] $*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
-# ------------------------------------------------------------------ locations
 # The inputs may sit in a subfolder (the zip has one), so find them by name.
 locate() {
   local fasta root
   for root in "$DATA_DIR" "$SHARED/data"; do
     [ -d "$root" ] || continue
     fasta="$(find "$root" -name hg19.fasta -type f -print -quit)"
-    if [ -n "$fasta" ]; then SRC="$(dirname "$fasta")"; REF="$fasta"; return 0; fi
+    if [ -n "$fasta" ]; then
+      SRC="$(dirname "$fasta")"
+      REF="$fasta"
+      return 0
+    fi
   done
   return 1
 }
 bed() { # BED next to the reference, else in DATA_DIR
   local f
-  for f in "$SRC/$1" "$DATA_DIR/$1"; do [ -f "$f" ] && { echo "$f"; return; }; done
+  for f in "$SRC/$1" "$DATA_DIR/$1"; do
+    if [ -f "$f" ]; then
+      echo "$f"
+      return
+    fi
+  done
   die "$1 not found"
 }
 
-# ---------------------------------------------------------------------- steps
 step_data() {
   if ! locate; then
     local zip
@@ -87,31 +96,38 @@ step_homopolymers() {
   local table="$RESULTS_DIR/homopolymers/main.tsv" before=""
   [ -f "$table" ] && before="$(cksum < "$table")"
   "$PY" "$REPO/scripts/s01_homopolymers.py" --reference "$REF"
-  # counts made for another list of homopolymers are useless
+  # A changed run list invalidates every per-sample count table.
   if [ "$before" != "$(cksum < "$table")" ]; then rm -rf "$WORK_DIR/counts"; fi
 }
 
-# bwa mem handles single-end reads of variable length; whole-genome alignment
-# keeps reads of pseudogenes (e.g. PTENP1) away from the panel.
+stream_fastq() {
+  if [ "$SMOKE" = 1 ]; then
+    # Stop after 50,000 four-line records. gzip may receive SIGPIPE when awk exits.
+    gzip -cdf "$1" | awk 'NR>200000{exit} 1' || true
+  else
+    gzip -cdf "$1"
+  fi
+}
+
+# Whole-genome alignment gives reads from similar loci a chance to map outside the panel.
 step_align() {
   mkdir -p "$WORK_DIR/bam"
-  local sample group fastq bam tmp total i=0
+  local sample _group fastq bam tmp total i=0
   total=$(($(wc -l < "$WORK_DIR/samples.tsv") - 1))
-  while IFS=$'\t' read -r sample group fastq <&3; do
+  while IFS=$'\t' read -r sample _group fastq <&3; do
     i=$((i + 1))
     bam="$WORK_DIR/bam/$sample.bam"
     [ -s "$bam" ] && [ -s "$bam.bai" ] && continue
     log "align $sample ($i/$total)"
     tmp="$WORK_DIR/bam/$sample.tmp"
     rm -f "$tmp"*
-    { if [ "$SMOKE" = 1 ]; then gzip -cdf "$fastq" | awk 'NR>200000{exit} 1' || true
-      else gzip -cdf "$fastq"; fi; } |
+    stream_fastq "$fastq" |
       bwa mem -t "$THREADS" -R "@RG\tID:$sample\tSM:$sample\tPL:IONTORRENT" \
         "$IDX" - 2> "$WORK_DIR/logs/align_$sample.log" |
       samtools sort -@ 1 -m 768M -T "$tmp" -o "$tmp.bam" - 2>> "$WORK_DIR/logs/align_$sample.log"
     samtools quickcheck "$tmp.bam" || die "broken BAM for $sample"
     samtools index "$tmp.bam"
-    # rename last: an unfinished BAM never gets the final name
+    # Publish the BAM last so a resumed run only sees indexed files.
     mv "$tmp.bam.bai" "$bam.bai"
     mv "$tmp.bam" "$bam"
   done 3< <(tail -n +2 "$WORK_DIR/samples.tsv")
@@ -136,7 +152,6 @@ status() {
   return 0
 }
 
-# ----------------------------------------------------------------------- main
 [ "${1:-}" = status ] && { status; exit 0; }
 for s in "$@"; do
   [[ " ${STEPS[*]} " == *" $s "* ]] || die "unknown step '$s' (steps: ${STEPS[*]})"
@@ -146,12 +161,29 @@ LOCK="$SHARED/run.lock"
 mkdir "$LOCK" 2>/dev/null ||
   die "another run.sh is active (if not - e.g. after a power cut - delete the folder $LOCK)"
 exec > >(tee -a "$WORK_DIR/logs/run.log") 2>&1
-trap 'rc=$?; rmdir "$LOCK"; [ $rc -eq 0 ] && log "RUN FINISHED" || log "RUN FAILED (exit $rc)"' EXIT
+finish_run() {
+  local rc=$?
+  rmdir "$LOCK"
+  if [ "$rc" -eq 0 ]; then
+    log "RUN FINISHED"
+  else
+    log "RUN FAILED (exit $rc)"
+  fi
+}
+trap finish_run EXIT
 
-REF=""; SRC=""; IDX="$SHARED/bwa/hg19"
-need() { # should step $1 run, given the requested steps $2...?
-  local s=$1; shift
-  if [ $# -gt 0 ]; then [[ " $* " == *" $s "* ]]; else [ ! -f "$DONE/$s" ]; fi
+REF=""
+SRC=""
+IDX="$SHARED/bwa/hg19"
+# Explicit arguments select steps. Without arguments, resume pending work.
+need() {
+  local step=$1
+  shift
+  if [ $# -gt 0 ]; then
+    [[ " $* " == *" $step "* ]]
+  else
+    [ ! -f "$DONE/$step" ]
+  fi
 }
 invalidate_from() {
   local later hit=0

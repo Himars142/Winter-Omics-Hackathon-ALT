@@ -2,18 +2,20 @@
 
 Run separately with python tests/validate_panel_noise.py. No patient input.
 """
+
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from hplib import BINS, STRANDS, load_runs, mark_carriers
 from s05_cohort import noise_model
 from s07_call import allele_table, call
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def simulate(runs, seed=245):
@@ -21,21 +23,30 @@ def simulate(runs, seed=245):
     samples = []
     # Synthetic error probabilities increase with length. Allow variation
     # between libraries, between sites and between strands.
-    site = np.array([min(.30, .008 * 1.7 ** (r["length"] - 4)) for r in runs])
-    strand_share = rng.uniform(.3, .7, len(site))
+    site = np.array([min(0.30, 0.008 * 1.7 ** (r["length"] - 4)) for r in runs])
+    strand_share = rng.uniform(0.3, 0.7, len(site))
     for i in range(80):
         group = "blood" if i < 40 else "tumor"
-        base = site * rng.uniform(.8, 1.2) * (1.2 if group == "blood" else 1)
+        base = site * rng.uniform(0.8, 1.2) * (1.2 if group == "blood" else 1)
         error = rng.beta(base * 250, (1 - base) * 250)
         depth = rng.integers(200, 1801, len(site))
         forward = rng.binomial(depth, strand_share)
-        frame = pd.DataFrame(dict(sample=f"S{i}", group=group, hp_id=[r["hp_id"] for r in runs],
-                                  depth=depth, fwd_frac=forward / depth))
-        for strand, reads, bias in zip(STRANDS, (forward, depth - forward), (.9, 1.1)):
+        frame = pd.DataFrame(
+            {
+                "sample": f"S{i}",
+                "group": group,
+                "hp_id": [r["hp_id"] for r in runs],
+                "depth": depth,
+                "fwd_frac": forward / depth,
+            }
+        )
+        for strand, reads, bias in zip(STRANDS, (forward, depth - forward), (0.9, 1.1)):
             alt = rng.binomial(reads, np.minimum(1, error * bias))
             frame[f"{strand}_ref"] = reads - alt
-            for b, counts in zip(("m2", "m1", "p1", "p2", "gt2"),
-                                 rng.multinomial(alt, [.05, .55, .32, .05, .03]).T):
+            for b, counts in zip(
+                ("m2", "m1", "p1", "p2", "gt2"),
+                rng.multinomial(alt, [0.05, 0.55, 0.32, 0.05, 0.03]).T,
+            ):
                 frame[f"{strand}_{b}"] = counts
         samples.append(frame)
     df = pd.concat(samples, ignore_index=True)
@@ -50,7 +61,9 @@ if __name__ == "__main__":
     runs = load_runs(ROOT / "results/homopolymers/main.tsv")
     df = simulate(runs)
     tested = call(allele_table(df), noise_model(runs, df))
-    print(f"80 samples, {len(runs)} runs, {len(tested)} tests, "
-          f"{tested.candidate.sum()} candidates, {tested.real.sum()} false calls")
+    print(
+        f"80 samples, {len(runs)} runs, {len(tested)} tests, "
+        f"{tested.candidate.sum()} candidates, {tested.real.sum()} false calls"
+    )
     if tested.real.any():
         sys.exit("Unexpected passing call in the fixed negative control")

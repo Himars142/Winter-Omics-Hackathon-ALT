@@ -1,19 +1,10 @@
 """Shared helpers for the homopolymer pipeline.
 
-Everything that decides result quality lives here as plain functions so it can
-be unit-tested without BAM files (see tests/test_hplib.py):
-
-  * Fasta             random access to a FASTA through its .fai index
-  * measure_run       length of a homopolymer inside ONE aligned read
-  * RunIndex          which homopolymers does a read overlap
-  * ReadCounter       per-homopolymer counts (length bin x strand)
-  * fit/test helpers  beta-binomial noise model, Benjamini-Hochberg
-  * label_call        germline / somatic decision table
-
-Coordinates are hg19, 0-based half-open (BED convention) unless stated.
-Only numpy/scipy are needed, and only by the statistics functions (imported
-lazily); the counting code is pure Python.
+Coordinates follow the BED convention (zero-based, end exclusive) unless stated.
+Read measurement uses only the standard library. Statistical functions load
+NumPy, SciPy and pandas on demand. Candidate review lives in call_qc.py.
 """
+
 import csv
 import os
 import re
@@ -21,29 +12,28 @@ import shlex
 from bisect import bisect_left
 from pathlib import Path
 
-# ---------------------------------------------------------------- constants
-MIN_RUN = 4          # homopolymers of >= 4 nt are analysed
-FLANK_K = 2          # matching flank bases required on EACH side of a run
-DELTAS = (-2, -1, 1, 2)                     # alleles reported (vs reference)
-BINS = ("m2", "m1", "ref", "p1", "p2", "gt2")   # length-change bins
+MIN_RUN = 4  # homopolymers of >= 4 nt are analysed
+FLANK_K = 2  # matching flank bases required on EACH side of a run
+DELTAS = (-2, -1, 1, 2)  # alleles reported (vs reference)
+BINS = ("m2", "m1", "ref", "p1", "p2", "gt2")  # length-change bins
 STRANDS = ("fwd", "rev")
 COUNT_COLUMNS = [f"{s}_{b}" for s in STRANDS for b in BINS]
 EXTRA_COLUMNS = ["n_edge", "n_misaligned", "n_impure"]
 
-# calling thresholds (documented in docs/METHODS.md; override via env if needed)
+# See docs/METHODS.md for threshold definitions. MIN_MAPQ overrides DEFAULT_MAPQ.
 DEFAULT_MAPQ = 20
-MIN_DEPTH = 100      # informative reads required to call
-MIN_ALT = 20         # minimum alternate reads for the candidate screen
-MIN_AF = 0.03        # minimum allele fraction
-MIN_STRAND_ALT = 3   # alt reads required on EACH strand
-STRAND_FRAC = (0.10, 0.90)   # alt reads must not be one-strand dominated
-Q_MAX = 1e-3         # BH-adjusted p-value
+MIN_DEPTH = 100  # informative reads required to call
+MIN_ALT = 20  # minimum alternate reads for the candidate screen
+MIN_AF = 0.03  # minimum allele fraction
+MIN_STRAND_ALT = 3  # alt reads required on EACH strand
+STRAND_FRAC = (0.10, 0.90)  # alt reads must not be one-strand dominated
+Q_MAX = 1e-3  # BH-adjusted p-value
 HET_BAND = (0.30, 0.70)
 HOM_MIN = 0.80
-CARRIER_AF = 0.30    # alt fraction that marks a "carrier-like" sample ...
-CARRIER_EXCESS = 0.20   # ... if it is also this far above the site's baseline
-MIN_FIT_SAMPLES = 15    # fewer usable samples -> fall back to a broader model
-HIGH_NOISE = 0.20    # sites with a higher median noise: calls are low confidence
+CARRIER_AF = 0.30
+CARRIER_EXCESS = 0.20  # Minimum excess above the group’s 20th percentile.
+MIN_FIT_SAMPLES = 15  # fewer usable samples -> fall back to a broader model
+HIGH_NOISE = 0.20  # sites at or above this median noise: calls are low confidence
 MIN_BLOOD_TESTED = 15  # minimum callable controls for a tumour-only inference
 GNOMAD_COMMON = 1e-3
 GNOMAD_RARE = 1e-4
@@ -72,7 +62,6 @@ def allele_strings(base, length, delta):
     return base * length, base * (length + delta)
 
 
-# ------------------------------------------------------------------- FASTA
 class Fasta:
     """Random access through a samtools .fai index (no pysam needed)."""
 
@@ -83,7 +72,13 @@ class Fasta:
             for line in handle:
                 name, length, offset, bases, width = line.split("\t")[:5]
                 self.index[name] = (int(length), int(offset), int(bases), int(width))
-        self._handle = open(self.path, "rb")
+        self._handle = open(self.path, "rb")  # noqa: SIM115 - Closed by __exit__ after all fetches.
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self._handle.close()
 
     def contigs(self):
         return {name: v[0] for name, v in self.index.items()}
@@ -102,7 +97,6 @@ class Fasta:
         return raw.replace(b"\n", b"").replace(b"\r", b"").decode().upper()
 
 
-# ------------------------------------------------------- read -> run length
 _CIGAR = re.compile(r"(\d+)([MIDNSHP=X])")
 
 
@@ -155,11 +149,11 @@ def measure_run(pos0, ops, seq, run_start, run_end, base, left, right, k=FLANK_K
     # flanks must be contiguous in the read (no indel/clip inside the anchors)
     if qmap[run_start - 1] - qmap[lo] != k - 1 or qmap[hi - 1] - qmap[run_end] != k - 1:
         return "misaligned", None
-    want = left[len(left) - k:] + right[:k]
+    want = left[len(left) - k :] + right[:k]
     got = "".join(seq[qmap[x]] for x in list(left_pos) + list(right_pos)).upper()
     if got != want:
         return "misaligned", None
-    inside = seq[qmap[run_start - 1] + 1:qmap[run_end]].upper()
+    inside = seq[qmap[run_start - 1] + 1 : qmap[run_end]].upper()
     if inside.count(base) != len(inside):
         return "impure", len(inside)
     return "ok", len(inside)
@@ -198,8 +192,7 @@ class ReadCounter:
     def __init__(self, runs, k=FLANK_K):
         self.k = k
         self.index = RunIndex(runs, k)
-        self.counts = {r["hp_id"]: [0] * (len(COUNT_COLUMNS) + len(EXTRA_COLUMNS))
-                       for r in runs}
+        self.counts = {r["hp_id"]: [0] * (len(COUNT_COLUMNS) + len(EXTRA_COLUMNS)) for r in runs}
         self.n_reads = 0
 
     def add_read(self, chrom, pos0, cigar, seq, reverse):
@@ -212,8 +205,16 @@ class ReadCounter:
         for run in self.index.overlapping(chrom, pos0, end):
             row = self.counts[run["hp_id"]]
             status, length = measure_run(
-                pos0, ops, seq, run["start"], run["end"], run["base"],
-                run["left_flank"], run["right_flank"], self.k)
+                pos0,
+                ops,
+                seq,
+                run["start"],
+                run["end"],
+                run["base"],
+                run["left_flank"],
+                run["right_flank"],
+                self.k,
+            )
             if status == "ok":
                 delta = length - run["length"]
                 row[(len(BINS) if reverse else 0) + bin_of(delta)] += 1
@@ -224,18 +225,18 @@ class ReadCounter:
             else:
                 row[len(COUNT_COLUMNS) + 2] += 1
 
-    def add_sam_line(self, line, min_mapq=20):
+    def add_sam_line(self, line, min_mapq=DEFAULT_MAPQ):
         f = line.rstrip("\n").split("\t")
         flag = int(f[1])
-        if flag & 0xB04 or int(f[4]) < min_mapq:   # unmapped/secondary/qcfail/supp
+        if flag & 0xB04 or int(f[4]) < min_mapq:  # unmapped/secondary/qcfail/supp
             return
         self.add_read(f[2], int(f[3]) - 1, f[5], f[9], bool(flag & 16))
 
 
-# ------------------------------------------------------------ noise model
 def _stats():
     import numpy as np
     from scipy import optimize, special, stats
+
     return np, optimize, special, stats
 
 
@@ -247,8 +248,13 @@ def fit_beta_binomial(alt, depth):
     """
     np, optimize, special, _ = _stats()
     alt, depth = np.asarray(alt, float), np.asarray(depth, float)
-    if (alt.shape != depth.shape or not np.isfinite(alt).all() or not np.isfinite(depth).all()
-            or (alt < 0).any() or (alt > depth).any()):
+    if (
+        alt.shape != depth.shape
+        or not np.isfinite(alt).all()
+        or not np.isfinite(depth).all()
+        or (alt < 0).any()
+        or (alt > depth).any()
+    ):
         raise ValueError("Invalid beta-binomial counts")
     if len(alt) == 0 or depth.sum() == 0:
         return 1e-3, 50.0
@@ -271,12 +277,14 @@ def fit_beta_binomial(alt, depth):
         return [(db - da) * a * (1 - mu), -a * da - b * db]
 
     bounds = [(special.logit(1e-5), special.logit(0.95)), (np.log(2.0), np.log(1e6))]
-    res = optimize.minimize(nll, [special.logit(mu0), np.log(100.0)],
-                            bounds=bounds, method="L-BFGS-B", jac=gradient)
+    res = optimize.minimize(
+        nll, [special.logit(mu0), np.log(100.0)], bounds=bounds, method="L-BFGS-B", jac=gradient
+    )
     if not res.success or not np.isfinite(res.fun) or not np.isfinite(res.x).all():
-        start = res.x if np.isfinite(res.x).all() else [special.logit(mu0), np.log(100.)]
-        res = optimize.minimize(nll, start, bounds=bounds, method="Nelder-Mead",
-                                options={"maxiter": 500})
+        start = res.x if np.isfinite(res.x).all() else [special.logit(mu0), np.log(100.0)]
+        res = optimize.minimize(
+            nll, start, bounds=bounds, method="Nelder-Mead", options={"maxiter": 500}
+        )
         if not res.success or not np.isfinite(res.fun) or not np.isfinite(res.x).all():
             raise RuntimeError(f"Beta-binomial fit failed after retry: {res.message}")
     return float(special.expit(res.x[0])), float(np.exp(res.x[1]))
@@ -291,14 +299,12 @@ def bb_sf(alt, depth, mu, kappa):
 
 
 def carrier_mask(fractions):
-    """Which samples look like real carriers of an allele at one homopolymer.
+    """Flag possible carriers of one allele within one sample group.
 
-    fractions: alt fraction of ONE allele, one value per sample. Near 50% / 100%
-    normally means genotype, not noise. But at very long runs (A14, T13) the
-    noise itself may reach 30%, so the cut is raised to baseline + 0.20, where
-    baseline = 20th percentile of the cohort. A noisy site is high in ALL
-    samples (high percentile); a polymorphism leaves wild-type samples near 0.
-    A baseline >= 80% cannot be noise: the reference has the minor allele.
+    A high background can resemble a heterozygous allele. Require an excess
+    above the group’s 20th percentile as well as an absolute fraction. If
+    that percentile reaches the homozygous band, the reference allele may
+    be rare in the group. In that case use only the absolute threshold.
     """
     np, _, _, _ = _stats()
     f = np.asarray(fractions, float)
@@ -311,15 +317,12 @@ def carrier_mask(fractions):
 
 
 def robust_fit(alt, depth, p_cut=1e-4, max_trim=0.10, max_iter=4):
-    """Fit the background while ignoring the samples that carry a real signal.
+    """Estimate (mean, concentration, sample count) after removing likely carriers.
 
-    Samples that look like carriers (see carrier_mask) must already have been
-    removed by the caller. A single remaining sample with, say, a 15% somatic
-    allele would still inflate the fitted over-dispersion and so hide itself
-    (masking). Therefore the first fit leaves out the `max_trim` samples with
-    the highest alt fraction; every left-out sample that is compatible with the
-    fit (p >= p_cut) is taken back and the model is refitted until stable.
-    Returns (mu, kappa, n_used).
+    Start without the highest alternate fractions so an outlier cannot inflate
+    its own background. Reconsider every sample on each pass. Exclude at most
+    ceil(max_trim * n) samples with upper-tail probabilities below p_cut.
+    Stop when membership stabilises or max_iter refits have completed.
     """
     np, _, _, _ = _stats()
     alt, depth = np.asarray(alt), np.asarray(depth)
@@ -332,7 +335,7 @@ def robust_fit(alt, depth, p_cut=1e-4, max_trim=0.10, max_iter=4):
     for _ in range(max_iter):
         p = bb_sf(alt, depth, mu, kappa)
         out = np.where(p < p_cut)[0]
-        out = out[np.argsort(p[out], kind="stable")[:limit]]   # never drop more
+        out = out[np.argsort(p[out], kind="stable")[:limit]]  # never drop more
         new = np.ones(len(alt), bool)
         new[out] = False
         if (new == keep).all():
@@ -359,7 +362,6 @@ def bh_adjust(pvalues):
     return q
 
 
-# ----------------------------------------------------------- classification
 def af_band(af, haploid=False):
     """'hom' (>=80%), 'het' (30-70%), 'het_in_haploid' or 'offband'."""
     if af >= HOM_MIN:
@@ -369,8 +371,18 @@ def af_band(af, haploid=False):
     return "offband"
 
 
-def label_call(group, band, af, blood_germline_carriers, gnomad_af,
-               noisy_site, hotspot_exact, gnomad_status="absent", *, blood_tested):
+def label_call(
+    group,
+    band,
+    af,
+    blood_germline_carriers,
+    gnomad_af,
+    noisy_site,
+    hotspot_exact,
+    gnomad_status="absent",
+    *,
+    blood_tested,
+):
     """Decision table for ONE significant allele. Returns (label, confidence, why).
 
     group                 'blood' or 'tumor'
@@ -383,38 +395,55 @@ def label_call(group, band, af, blood_germline_carriers, gnomad_af,
     noisy_site            blood shows frequent low-AF signal at this allele
     hotspot_exact         allele matches a CHPv2 hotspot row exactly
     """
-    support = blood_germline_carriers >= 1 or (
-        gnomad_af is not None and gnomad_af >= GNOMAD_COMMON)
+    support = blood_germline_carriers >= 1 or (gnomad_af is not None and gnomad_af >= GNOMAD_COMMON)
     why = []
     if blood_germline_carriers:
         why.append(f"germline in {blood_germline_carriers} other blood sample(s)")
     if gnomad_af is not None:
         why.append(f"gnomAD AF {gnomad_af:.2g}")
     else:
-        why.append({"absent": "absent from gnomAD",
-                    "filtered_only": "in gnomAD only as a filtered (unreliable) record",
-                    }.get(gnomad_status, "gnomAD NOT checked"))
+        why.append(
+            {
+                "absent": "absent from gnomAD",
+                "filtered_only": "in gnomAD only as a filtered (unreliable) record",
+            }.get(gnomad_status, "gnomAD NOT checked")
+        )
     if band == "het_in_haploid":
         return "anomalous_haploid", "low", "50% allele on haploid chrX/Y; " + "; ".join(why)
     if group == "blood":
         if band in ("het", "hom"):
             return f"germline_{band}", "high", "; ".join(why)
-        return "blood_lowaf_technical_or_mosaic", "low", "no somatic expected in blood; " + "; ".join(why)
+        return (
+            "blood_lowaf_technical_or_mosaic",
+            "low",
+            "no somatic expected in blood; " + "; ".join(why),
+        )
     if band in ("het", "hom"):
         conf = "high" if support else "medium"
-        note = "AF in germline band" + ("" if support else
-                                         "; private - could also be a clonal somatic event")
+        note = "AF in germline band" + (
+            "" if support else "; private - could also be a clonal somatic event"
+        )
         return f"germline_{band}", conf, note + "; " + "; ".join(why)
     if support:
-        return "germline_offband", "medium", "known germline allele at atypical AF (LOH/CNV/noise); " + "; ".join(why)
+        return (
+            "germline_offband",
+            "medium",
+            "known germline allele at atypical AF (LOH/CNV/noise); " + "; ".join(why),
+        )
     if noisy_site:
-        return "noisy_site_unclassified", "low", "noisy site (high background or recurrent low-AF signal in blood); " + "; ".join(why)
-    if gnomad_status == "filtered_only" or (
-            gnomad_af is not None and gnomad_af >= GNOMAD_RARE):
+        return (
+            "noisy_site_unclassified",
+            "low",
+            "noisy site (high background or recurrent low-AF signal in blood); " + "; ".join(why),
+        )
+    if gnomad_status == "filtered_only" or (gnomad_af is not None and gnomad_af >= GNOMAD_RARE):
         return "uncertain_population_evidence", "low", "; ".join(why)
     if blood_tested < MIN_BLOOD_TESTED:
-        return "insufficient_blood_coverage", "low", (
-            f"only {blood_tested} callable blood samples; " + "; ".join(why))
+        return (
+            "insufficient_blood_coverage",
+            "low",
+            (f"only {blood_tested} callable blood samples; " + "; ".join(why)),
+        )
     conf = "high" if (hotspot_exact and af >= 0.05) else ("low" if af < 0.05 else "medium")
     if gnomad_status == "not_checked":
         conf = "low"
@@ -423,7 +452,6 @@ def label_call(group, band, af, blood_germline_carriers, gnomad_af,
     return "likely_somatic", conf, "off-band tumour AF, no germline support; " + "; ".join(why)
 
 
-# ------------------------------------------ external variant -> length change
 def homopolymer_delta(pos, ref, alt, run_start, run_end, base):
     """Net length change of a variant if it is a pure `base` indel in the run.
 
@@ -442,16 +470,28 @@ def homopolymer_delta(pos, ref, alt, run_start, run_end, base):
     event = r or a
     if event.count(base) != len(event):
         return None
-    locus = pos + prefix            # 1-based position of first affected base
+    locus = pos + prefix  # 1-based position of first affected base
     if not (run_start + 1 <= locus <= run_end + 1):
         return None
     return len(a) - len(r)
 
 
-# --------------------------------------------------------------------- I/O
 def samtools_cmd():
     """samtools executable; SAMTOOLS may override it (used by the tests)."""
     return shlex.split(os.environ.get("SAMTOOLS", "samtools"))
+
+
+def read_bed(path):
+    with open(path) as handle:
+        for line in handle:
+            if line.strip() and not line.startswith(("track", "#", "browser")):
+                yield line.rstrip("\n").split("\t")
+
+
+def load_samples(work):
+    """Read the private sample sheet in pipeline order."""
+    with (Path(work) / "samples.tsv").open() as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
 
 
 def load_runs(path):
@@ -471,8 +511,8 @@ def load_counts(work, runs=None):
     (length != reference, including |delta| > 2), fwd_frac (strand balance).
     """
     import pandas as pd
-    with open(Path(work) / "samples.tsv") as handle:
-        samples = list(csv.DictReader(handle, delimiter="\t"))
+
+    samples = load_samples(work)
     if not samples or len({r["sample"] for r in samples}) != len(samples):
         raise ValueError("Empty sample sheet or duplicate sample IDs")
     expected = None if runs is None else {r["hp_id"] for r in runs}
@@ -489,8 +529,10 @@ def load_counts(work, runs=None):
         if df.empty or df.hp_id.duplicated().any() or set(df.hp_id) != expected:
             raise ValueError(f"{sample}: duplicate, missing or unexpected homopolymer IDs")
         counts = df[COUNT_COLUMNS + EXTRA_COLUMNS]
-        if (not all(pd.api.types.is_integer_dtype(dtype) for dtype in counts.dtypes)
-                or (counts < 0).any().any()):
+        if (
+            not all(pd.api.types.is_integer_dtype(dtype) for dtype in counts.dtypes)
+            or (counts < 0).any().any()
+        ):
             raise ValueError(f"{sample}: expected nonnegative integer counts in every bin")
         df.insert(0, "sample", row["sample"])
         df.insert(1, "group", row["group"])
@@ -512,6 +554,7 @@ def mark_carriers(df):
     is a carrier if ANY length bin other than the reference stands out.
     """
     import pandas as pd
+
     flag = pd.Series(False, index=df.index)
     deep = df[df["depth"] >= MIN_DEPTH]
     for _, part in deep.groupby(["hp_id", "group"], sort=False):

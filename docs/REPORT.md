@@ -4,24 +4,24 @@
 
 ## Summary
 
-We measured 407 homopolymers of 4 or more bases in 29 blood samples and 38 tumours from different
-people.
+We identified 407 eligible homopolymers in a panel sequenced in 29 blood samples and 38 tumours
+from different people. At 406 sites, at least one sample reached 100 informative reads.
 
-1. **Where the panel is unstable.** Noise roughly doubles with every additional base. The least
+1. **Where the panel is unstable.** Between four and eight bases, mean discordance roughly doubles per additional base. The least
    stable sites are ERBB4 A14, ATM T8 and PDGFRA G4.
-2. **Length is not the only cause.** The same run can be clean in one read direction and wrong in the
-   other. PDGFRA G4 has 1% wrong reads forward and 86% reverse.
-3. **What is real.** Of the observed length changes, 53,574 were classified as noise, one as a
+2. **Read direction matters.** At PDGFRA G4, the run length differs from the reference
+   in 1.2% of forward reads and 85.8% of reverse reads.
+3. **Classification.** Of the observed length changes, 53,574 were classified as noise, one as a
    heterozygous germline variant (PTEN, 52% of reads) and seven as possible somatic mutations. 2,690
    stayed unclassified.
-4. **The seven somatic candidates are probably mostly technical.** Six come from one tumour, T018. For
-   five of the seven, the blood sample with the same barcode number has an unusually high signal
-   at the same site, although it comes from a different person. We do not report any of them as a
-   confirmed mutation.
+4. **Six of seven somatic candidates came from T018.** For five of the seven candidates,
+   the blood library with the same barcode number ranked in the top three of 29 blood
+   libraries for that allele. The donors differ. This pattern suggests a shared technical
+   effect. None of the candidates is confirmed.
 5. **New panels.** Run length and the base as it is read predict much of the noise ranking before
    sequencing. Each read direction must be scored separately.
 
-An observation is one sample, run and length change with alternate reads at depth 100 or more.
+An observation is one sample, run and signed change of one or two bases with alternate reads at depth 100 or more.
 
 ## 1. Data quality
 
@@ -41,14 +41,16 @@ An observation is one sample, run and length change with alternate reads at dept
 
 ## 2. Homopolymers of the panel
 
-Of 448 runs that touch an amplicon, 407 can be measured. The other 41 are listed as edge
-exceptions: 22 cross an amplicon border and 19 leave fewer than 2 bases beside the run. Most runs
+Of 448 runs that touch an amplicon, 407 have enough flanking sequence for measurement. Among the 41 edge
+exceptions, 22 cross an amplicon border and 19 leave fewer than 2 bases beside the run. Most runs
 are short (281 of 4 nt, 89 of 5 nt). The longest are ERBB4 A14 and NPM1 T13.
 
 ## 3. Least stable regions
 
 Discordance is the share of informative reads whose length differs from the reference, averaged over
 callable samples without carrier-like signals. The sample column gives the number used for this mean.
+Forward and reverse percentages pool reads separately. They need not average to the site mean.
+Coordinates are zero-based hg19 starts, as in the BED file.
 
 | Rank | Site | Run | Samples | Mean | Median | SD | Forward | Reverse |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
@@ -63,7 +65,7 @@ callable samples without carrier-like signals. The sample column gives the numbe
 | 9 | TP53 chr17:7579409 | G4 | 67 | 23.0% | 24.3% | 5.0% | 1.4% | 50.1% |
 | 10 | KDR chr4:55962565 | G4 | 67 | 22.2% | 21.5% | 6.6% | 41.1% | 0.9% |
 
-The full ranking is in `results/cohort/region_stats.tsv`.
+See the [full ranking](../results/cohort/region_stats.tsv).
 
 ![Least stable homopolymers](../results/report/fig1_top_unstable.png)
 
@@ -85,26 +87,25 @@ The full ranking is in `results/cohort/region_stats.tsv`.
   multiplies the noise by 2.09 (95% CI 1.96-2.24).
 - **Base.** G/C runs are 1.39 times as noisy as A/T runs after adjustment (95% CI 1.23-1.57).
 - **Flanking GC and distance to the amplicon edge** show no clear association.
-- **Direction.** Single-base deletions dominate in long runs: at 8 nt the medians are 27.2% deletions
+- **Deletions and insertions.** Single-base deletions dominate in long runs: at 8 nt the medians are 27.2% deletions
   and 5.4% insertions. At 4 nt the two are almost equal (0.8% and 0.7%).
 - **Strand.** At 14 sites the two directions differ by more than 20 percentage points. PDGFRA G4
-  is read correctly on forward reads and wrong in 86% of reverse reads. TP53 and KDR contain similar
+  differs from the reference in 1.2% of forward reads and 85.8% of reverse reads. TP53 and KDR contain similar
   G4 sites. Length alone would not flag these sites, so a caller should compare strands. Section 8
   shows the general pattern: 4-base G/C runs are noisier when they are read as C.
 
-The length effect fits the chemistry. Ion Torrent reads a whole homopolymer in one flow, and the signal
-grows with the number of bases. The step from 3 to 4 bases adds 33% of signal, the step from
-13 to 14 only 8%.
+In an idealised linear signal, adding one base increases the signal by a third at three
+bases and by only about 8% at thirteen. This illustrates why a one-base difference can
+be harder to resolve in longer runs.
 
 ## 5. Germline variants
 
 One blood sample, B001, carries a PTEN A6 insertion (+1) in exon 8 at 52.4% (266 of 508 reads). Both
 strands agree (49% and 54%) and the site background is 2.6%. The fraction fits a heterozygous
-inherited variant. The variant is absent from the queried gnomAD records. The same length change is
-listed in CHPv2 (COSM4990, COSM4994, COSM23626). It shifts the reading frame of a tumour suppressor.
-If an independent method confirms it, it could be clinically relevant.
+inherited variant. We found no matching allele in the queried gnomAD records. The same length change is
+listed in CHPv2 (COSM4990, COSM4994, COSM23626). The call needs independent confirmation.
 
-Finding few germline variants is plausible. Only four length alleles at our 407 sites have a reliable
+Finding few germline variants is plausible. Only four length alleles at our 407 sites have a filter-passing
 gnomAD frequency of 0.1% or more. Three lie in ERBB4 A14 and NPM1 T13, which we cannot genotype. The
 fourth, ATM T8 +1 (0.47%), would be expected in fewer than one of 67 people.
 
@@ -128,13 +129,9 @@ was examined after the calling and does not change the labels. It argues against
 None of the alleles is present in the queried gnomAD records. Confidence is a rule-based label, not a
 probability.
 
-**Biological plausibility is weak for most of them.** A one-base change in a coding exon shifts the
-reading frame and usually destroys the protein. ALK, ERBB2, FLT3 and PIK3CA are oncogenes, which
-typically drive cancer when activated, so their loss is not an expected driver event. Loss of ATM, a
-tumour suppressor, would be plausible, but that call has low confidence. The MET change lies beside
-the splice site of exon 14. Skipping of this exon is a known driver event, but these data do not
-show whether the insertion affects splicing. The two PIK3CA sites share an amplicon and are
-not independent evidence.
+**Interpretation.** The two PIK3CA sites share an amplicon and provide correlated evidence.
+The MET signal is near a splice boundary. These length measurements alone cannot establish
+a functional consequence or a tumour-specific origin.
 
 ### Why does one tumour have so many candidates?
 
@@ -147,22 +144,23 @@ other samples on each strand, and six remain. We tested four explanations.
 | Low read depth | T018 has the lowest median depth of the tumours (1,008 against 1,934). But depth does not predict the number of signals (Spearman rho = -0.04, p = 0.83). T020 has 1,194 and no signal. Blood has a median depth of 587, and only B018 and B030 have more than 2 signals. The test also takes depth into account. | Contributes at most, not sufficient |
 | Poor library or run quality | T018 has the lowest base quality of the tumours (28.1 against 29.2) and three times the usual insertion rate (0.46 against 0.16 per 100 bases). Mismatches are only 1.2 times higher. In the six remaining calls, the alternate reads have lower quality than the reference reads. | Supported |
 | Error linked to the barcode | B018 has the same barcode number, comes from a different person, and also has the lowest quality and the highest insertion rate of its group. At 26 comparable T018 signals, B018 is the highest of the blood samples at 17 and in the top three at 23. | Best supported |
-| Microsatellite instability (MSI) | MSI should raise length errors most in long runs. At 10 measurable runs of 7 or more bases, T018 is below the tumour median at 6 and the lowest of all tumours at 4. Insertions and deletions are equally common among its signals (13 and 14). | Not supported, not excluded |
+| Microsatellite instability (MSI) | MSI should raise length errors most in long runs. At 10 measurable runs of 7 or more bases, T018 is below the tumour median at 6 and the lowest of all tumours at 4. Insertion and deletion counts are similar (13 and 14). | Not supported, not excluded |
 
-**The barcode effect is not limited to number 018.** We compared the site-specific errors of all 27
+**Shared errors extend beyond barcode 018.** We compared the site-specific errors of all 27
 blood-tumour pairs that share a barcode number with 1,075 pairs that do not. All 27 correlate
 positively (median r = 0.088 against -0.001, permutation p = 0.00005). For 11 of 27 blood samples the best
 match among 38 tumours is the one with the same number. Chance would give fewer than one. The effect
 remains without the 018 pair (median r = 0.078). It is weak in most pairs and strong in 018 (r = 0.42).
 
+![Similarity between blood and tumour libraries by barcode number](../results/report/fig5_barcode_similarity.png)
+
 The donors are unrelated according to the mentor. In a one-off check, B018 and T018 also agreed at 64%
 of 28 common SNP positions, close to the median of 68% for all pairs. The read names separate the blood and
 tumour libraries into two groups, which suggests separate runs. A mix-up of the same person is therefore
-unlikely. What in the barcode causes the errors (its sequence, the reagent or the handling) cannot be
-seen in these data.
+unlikely. These data cannot distinguish a barcode effect from other shared technical factors.
 
 **Sensitivity check.** We removed T018, refitted the models and repeated the calling. No somatic
-candidate remained: the adjusted p of FLT3 in T024 rose from 0.0005 to 0.0017, above the limit of 0.001.
+candidate remained. The adjusted p-value for FLT3 in T024 rose from 0.00048 to 0.00174, above the 0.001 cutoff.
 The primary analysis keeps all 67 samples.
 
 **Conclusion.** The cohort contains no convincing somatic length change at these homopolymers. The
@@ -212,7 +210,7 @@ Shuffling training labels within length reduced LightGBM’s mean to −0.013 in
 
 ![Held-out prediction of strand noise](../results/ml/fig3_models.png)
 
-For a new panel, [the scoring CLI](../ml_bonus/README.md#reproduce) takes hg19 and
+For a new panel, [the scoring CLI](../ml_bonus/README.md#score-a-new-panel) takes hg19 and
 amplicon coordinates. Review the worse strand, especially near intended hotspots.
 It recovered [all 407 original runs](../results/ml/panel_risk.tsv) and flagged 122
 as high priority using relative training thresholds. These are fitted panel scores.

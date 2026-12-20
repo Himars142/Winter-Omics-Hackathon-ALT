@@ -1,13 +1,14 @@
 # ALT bonus: predicting homopolymer noise from sequence context
 
-Team Quad Core, Winter Omics Hackathon (KSE, Dec 2026). ML bonus of the ALT track.
+Team Quad Core · Winter Omics Hackathon · ALT track
 
-**Goal.** Learn from the cohort where homopolymer noise appears, so ALT can score a new panel
-from the reference genome alone, before it is ordered.
+Estimate how often read lengths will disagree with the reference using hg19 and
+the proposed amplicon coordinates. The trained model can score a panel before sequencing.
+The main variant caller uses measured cohort backgrounds independently of this model.
 
-## Results on the refreshed 67-sample cohort
+## Results on the 67-sample cohort
 
-The most useful design rule is to score both orientations. Among 124 four-base G/C runs,
+Score both read directions. Among 124 four-base G/C runs,
 median discordance was 4.45% when read as C and 1.63% when read as G. Blood and tumour
 rankings correlated at ρ = 0.822 across the 405 sites measured in both groups.
 
@@ -28,74 +29,91 @@ association with discordance (ρ = −0.039, nominal p = 0.262).
 [Validation metrics](../results/ml/cv_report.json) · [Observed rates](../results/ml/rules_len_base.tsv) ·
 [Panel scores](../results/ml/panel_risk.tsv) · [Presentation notes](slides.md)
 
-## What is in this folder
+## Workflow
 
 | File | Step |
 |---|---|
-| `build_dataset.py` | site table: reference-only features from the panel BED + flanks, noise labels from the team's read counts, with carriers and called variants masked |
-| `train.py` | site model and site x strand model, grouped CV by amplicon and by gene, group-bootstrap CI, shuffled-label control |
-| `analyze.py` | final strand-aware LightGBM, SHAP, length x base rule table, read-position test, CHPv2/COSMIC overlap, per-strand noise background |
-| `score.py` | **CLI for a new panel**: BED + hg19 -> expected noise per run and strand, risk tier, top reasons, hotspots |
-| `figures.py` | three presentation figures |
-| `run_all.sh` | the whole pipeline in one command |
+| `build_dataset.py` | Build sequence and panel features, then join targets from masked read counts. |
+| `train.py` | Compare site and strand models with grouped cross-validation, bootstrap intervals and a shuffled-label control. |
+| `analyze.py` | Fit the final model, explain predictions and summarise observed rates, read position and hotspot overlap. |
+| `score.py` | Score a new panel and report strand percentages, relative risk and the features contributing to each prediction. |
+| `figures.py` | Plot group agreement, noise by oriented base and validation performance. |
+| `run_all.sh` | Run all ML steps from a classified private package. |
 
-## Reproduce
+## Score a new panel
 
-From the repository root, use a fresh private directory and the current classified package.
-The count and call tables must stay outside Git. The example assumes hg19 and the two
-original BED files are in `data/`.
+The [bundled model](model/) includes fitted trees, preprocessing parameters, calibration
+medians and risk thresholds. Scoring requires no private cohort files. Run from the repository root.
 
 ```bash
 python3 -m venv work/ml-venv
 work/ml-venv/bin/pip install -r ml_bonus/requirements.txt
-unzip work/ml-private-classified.zip -d work/ml-current
-work/ml-venv/bin/python ml_bonus/test_validation.py
-PYTHON=work/ml-venv/bin/python bash ml_bonus/run_all.sh work/ml-current data
-```
-
-The run reads `private/counts.tsv`, `private/calls/calls_per_sample.tsv`,
-`results/homopolymers/main.tsv` and `results/cohort/region_stats.tsv` from the package.
-The refreshed data used 19 carrier-like and eight called sample–site masks. Masks can overlap.
-[Selected aggregate outputs](../results/ml/) are included here. The fitted model is in
-[`model/`](model/). It holds sequence features and tree thresholds only. All other intermediates remain
-in the private directory under `ml_work/`.
-
-Score another panel with the trained model.
-
-```bash
+work/ml-venv/bin/python -m unittest discover -s ml_bonus
 work/ml-venv/bin/python ml_bonus/score.py --fasta data/hg19.fasta --bed new_panel.bed \
     --modeldir ml_bonus/model --library tumor --out work/new_panel_risk.tsv
 ```
 
-Use a BED with unique amplicon IDs and chromosome names matching the FASTA.
-The CLI also accepts an optional `--hotspots` BED. Risk tiers use the higher centred
-strand score and the training distribution's median and 80th percentile. They are
-relative screening priorities. The site percentage averages the two strand predictions.
-Scores on the original panel come from the final model fitted to all labelled runs.
-Use the grouped validation results above for performance estimates.
+Use insert coordinates with four tab-separated fields for chromosome, zero-based start,
+exclusive end and unique amplicon ID. Contig names must match the FASTA. Column six can
+include `Pool=N`. Supply `--hotspots` with a CHPv2 BED for gene names and nearby hotspot IDs.
+Without it, the gene column uses amplicon IDs.
+
+- `noise_fwd_pct` and `noise_rev_pct` use the requested library calibration (`tumor` by
+  default or `blood`). `noise_site_pct` averages the two percentages.
+- `worse_strand` identifies the larger calibrated percentage. `top_reasons` lists three
+  model features ranked by contribution on that strand. These are model explanations.
+- `risk_tier` compares the larger **centred** strand prediction with the training median
+  and 80th percentile. This relative priority can differ from the ranking by site percentage.
+  The published panel has 122 high, 154 medium and 131 low priority runs.
+
+## Reproduce
+
+Training needs the private classified package, supplied separately. The core runner writes
+individual sample count files. It does not create this archive. Use the environment above
+and a fresh extraction directory. The reference and both BEDs must be directly in `data/`
+or in the directory passed as the second argument.
+
+```bash
+unzip work/ml-private-classified.zip -d work/ml-current
+PYTHON=work/ml-venv/bin/python bash ml_bonus/run_all.sh work/ml-current data
+```
+
+The package must contain `private/counts.tsv`, `private/calls/calls_per_sample.tsv`,
+`results/homopolymers/main.tsv` and `results/cohort/region_stats.tsv` from the same run.
+The script writes into `work/ml-current/ml_work/`. See `phase2/` for held-out predictions
+and metrics, `phase3/` for model files and scores, and `figures/` for presentation plots.
+SHAP point placement can vary between runs. The command leaves [published results](../results/ml/)
+and the bundled model unchanged.
+
+The published panel scores use the final fit and tumour calibration.
+[Hotspot overlap](../results/ml/cosmic_overlap.tsv) instead averages predictions across
+both calibrations and both directions. Overlap includes adjacent positions and does
+not imply that the hotspot represents the same length change.
 
 ## Method
 
-**Unit and target.** One row per homopolymer of 4+ bases that fits inside an amplicon with 2+ bases
-on each side (407 runs, the team's main-analysis set). Target: the pooled fraction of reads with a wrong
-run length, on the logit scale. Samples that look like carriers (an allele at 30%+ and 20 points above
-the group's 20th percentile) and sample-sites with a called germline or likely somatic variant are left
-out first. Blood and tumour are centred on their own median before averaging, so the library difference
-does not leak into the label. The pooled group rates correlate at ρ = 0.999 with their corresponding cohort noise
-means. The main analysis weights samples equally. This model pools reads and excludes
-additional called variants. It uses 406 labelled sites. NPM1 T13 is scored only.
+**Targets.** Of 407 eligible sites, 406 had usable measurements. NPM1 T13 was scored
+without a training target. For each sample and site, require 100 informative reads.
+Exclude likely carriers when an alternate fraction reaches 30% and exceeds the group’s
+20th percentile by at least 20 percentage points. Also exclude sites in samples with a
+called germline or likely somatic allele. The 19 carrier-like and eight call-based exclusions
+can overlap.
 
-**Strand model.** Ion Torrent reads are single-end, so each strand reads the run in its own direction.
-The strand table re-orients every feature to the read: base as read, the two bases before and after the
-run in read order, flank GC on each side, distance from the read start.
+Pool discordant reads within each group, adding half a read to both reference and
+discordant counts. Transform rates to log odds, subtract the group median and average
+across available groups. The strand model repeats this separately for each orientation.
+The main cohort analysis weights samples equally. The ML targets pool reads.
 
-**Features (reference only).** Run length and base; flanking bases; interrupted runs (AAAAGA); flank GC,
-entropy, longest other run, dinucleotide repeats; distance to amplicon ends, relative position, amplicon
-length, pool; distance to the nearest other 4+ run. Depth and read quality are not features, so the
-model applies to a panel that has not been sequenced yet.
+**Predictors.** Use run length, base, neighbouring sequence, GC content, sequence complexity,
+distances to other runs and amplicon ends, insert length and pool. The strand model reverses
+and complements the sequence for reverse reads. The amplicon edge approximates the read
+start. Depth affects target eligibility, pooled rates and training weights. No read counts enter the scoring features.
 
-**Models.** The baseline uses median noise by length and A/T versus G/C for sites, or length and the oriented base for strands. Ridge on one-hot features. LightGBM with small trees
-(3 levels, 6 leaves), L2 = 5 and a monotone constraint on run length.
+**Models.** The baseline groups sites by length and A/T versus G/C. For strand predictions
+it groups by length and the base in read orientation. Each group gets its training median.
+Missing groups use the median at the nearest available length. Ridge regression uses
+standardised features with one-hot encoding. LightGBM uses trees of depth at most three,
+up to six leaves, L2 regularisation of 5 and a monotone constraint on run length.
 
 **Validation.** Five grouped folds hold out whole amplicons and, separately, whole genes.
 Both strands stay together. Each fold estimates group and strand medians only on its training
@@ -106,11 +124,9 @@ LightGBM. On four-base runs the mean control ρ was −0.013 for strands and 0.0
 
 ## Limits
 
-- One panel and one platform (Ion Torrent). The rules describe this chemistry and protocol; another
-  platform needs its own training.
-- Runs of 8+ bases are rare (6 runs). The model underestimates very long runs: ERBB4 A14 is predicted
-  at 33.4% with tumour calibration. Measured pooled discordance exceeds 95%.
+- Training and testing used one Ion Torrent panel. Transfer to other panels or platforms remains untested.
+- Only five of six runs of eight or more bases had training targets. The model predicted
+  33.4% discordance at ERBB4 A14 with tumour calibration. Measured pooled discordance exceeded 95%.
 - Blood and tumour differ in tissue, sex and probably batch, so their noise levels cannot be compared
-  directly; the model only uses the ranking within each group.
-- No external panel was available. Grouped CV by amplicon and by gene is the best proxy for a new panel
-  we have; real validation needs ALT's next panel.
+  directly. Group-specific calibration preserves that difference.
+- Grouped validation estimates performance within this panel. Use held-out metrics for comparisons.

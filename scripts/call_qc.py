@@ -1,12 +1,18 @@
 """Sample, strand and read-quality checks for homopolymer candidates."""
+
 import subprocess
 from collections import defaultdict
 
 import numpy as np
 import pandas as pd
-
-from hplib import (MIN_DEPTH, MIN_FIT_SAMPLES, STRANDS, measure_run, parse_cigar,
-                   samtools_cmd)
+from hplib import (
+    MIN_DEPTH,
+    MIN_FIT_SAMPLES,
+    STRANDS,
+    measure_run,
+    parse_cigar,
+    samtools_cmd,
+)
 
 MIN_BACKGROUND_SITES = 30
 MIN_STRAND_DEPTH = 20
@@ -48,15 +54,20 @@ def check_strands(t, candidates):
         t[f"peer95_{strand}"] = np.nan
     for i in t.index[candidates]:
         r = t.loc[i]
-        peers = t[(t.group == r.group) & (t.hp_id == r.hp_id) & (t.delta == r.delta)
-                  & (t["sample"] != r["sample"]) & ~t.carrier]
+        peers = t[
+            (t.group == r.group)
+            & (t.hp_id == r.hp_id)
+            & (t.delta == r.delta)
+            & (t["sample"] != r["sample"])
+            & ~t.carrier
+        ]
         passed = []
         for strand in STRANDS:
             depth = f"depth_{strand}"
             af = f"af_{strand}"
             rates = peers.loc[peers[depth] >= MIN_STRAND_DEPTH, af]
             if len(rates) >= MIN_FIT_SAMPLES and r[depth] >= MIN_STRAND_DEPTH:
-                cutoff = rates.quantile(.95)
+                cutoff = rates.quantile(0.95)
                 t.at[i, f"peer95_{strand}"] = cutoff
                 passed.append(r[af] > cutoff)
         if len(passed) == 2 or not all(passed):
@@ -65,13 +76,16 @@ def check_strands(t, candidates):
 
 def sample_review(t):
     """Flag unusual candidate burdens and shared barcode signals before strand filtering."""
-    summary = t.groupby(["group", "sample"]).agg(tested=("alt", "size"),
-        median_scale=("sample_scale", "median"), candidates=("candidate", "sum"))
+    summary = t.groupby(["group", "sample"]).agg(
+        tested=("alt", "size"),
+        median_scale=("sample_scale", "median"),
+        candidates=("candidate", "sum"),
+    )
     hits = t[t.candidate].copy()
     rate = summary.candidates / summary.tested
     groups = rate.groupby(level="group")
-    upper = groups.transform("quantile", q=.75)
-    fence = upper + 3 * (upper - groups.transform("quantile", q=.25))
+    upper = groups.transform("quantile", q=0.75)
+    fence = upper + 3 * (upper - groups.transform("quantile", q=0.25))
     # A sporadic hit in a group with zero IQR should not flag an entire library.
     summary["high_burden"] = (rate > fence) & (summary.candidates >= 3)
     hits["barcode"] = hits["sample"].str.extract(r"^[BT]([0-9]+)$", expand=False)
@@ -85,8 +99,15 @@ def sample_review(t):
 def read_quality(work, sample, run, delta, expected, min_mapq):
     """Compare mean Phred scores within strand, weighting by alternate support."""
     region = f"{run['chrom']}:{run['start'] + 1}-{run['end']}"
-    cmd = samtools_cmd() + ["view", "-F", "0xB04", "-q", str(min_mapq),
-                            str(work / "bam" / f"{sample}.bam"), region]
+    cmd = samtools_cmd() + [
+        "view",
+        "-F",
+        "0xB04",
+        "-q",
+        str(min_mapq),
+        str(work / "bam" / f"{sample}.bam"),
+        region,
+    ]
     scores = defaultdict(list)
     n_alt = 0
     for line in subprocess.check_output(cmd, text=True).splitlines():
@@ -94,9 +115,16 @@ def read_quality(work, sample, run, delta, expected, min_mapq):
         flag = int(f[1])
         if f[2] != run["chrom"] or flag & 0xB04 or int(f[4]) < min_mapq or f[9] == "*":
             continue
-        status, length = measure_run(int(f[3]) - 1, parse_cigar(f[5]), f[9],
-                                     run["start"], run["end"], run["base"],
-                                     run["left_flank"], run["right_flank"])
+        status, length = measure_run(
+            int(f[3]) - 1,
+            parse_cigar(f[5]),
+            f[9],
+            run["start"],
+            run["end"],
+            run["base"],
+            run["left_flank"],
+            run["right_flank"],
+        )
         if status != "ok":
             continue
         change = length - run["length"]
@@ -122,18 +150,28 @@ def assign_classes(t, calls):
     observed.loc[observed.label == "germline_het", "class"] = "germline_heterozygous"
     observed.loc[observed.label == "likely_somatic", "class"] = "somatic"
     observed.loc[~observed.real, ["label", "confidence", "evidence"]] = [
-        "unresolved", "low", "insufficient evidence for a class"]
+        "unresolved",
+        "low",
+        "insufficient evidence for a class",
+    ]
     observed["noise_reason"] = pd.Series(pd.NA, index=observed.index, dtype="string")
     incomplete = observed.candidate & observed.strand_ok & observed.strand_excess.isna()
     observed.loc[incomplete, "evidence"] = "insufficient strand background"
     for mask, code, reason in (
-        (observed.p >= .05, "background", "compatible with adjusted background"),
+        (observed.p >= 0.05, "background", "compatible with adjusted background"),
         (observed.stutter, "stutter", "stutter of stronger allele"),
         (observed.candidate & ~observed.strand_ok, "strand_support", "failed strand support"),
-        (observed.candidate & observed.strand_ok & ~observed.strand_excess,
-         "strand_background", "at least one strand within peer background"),
+        (
+            observed.candidate & observed.strand_ok & ~observed.strand_excess,
+            "strand_background",
+            "at least one strand within peer background",
+        ),
     ):
         selected = mask & ~observed.real
         observed.loc[selected, ["class", "label", "noise_reason", "evidence"]] = [
-            "noise", "noise", code, reason]
+            "noise",
+            "noise",
+            code,
+            reason,
+        ]
     return observed

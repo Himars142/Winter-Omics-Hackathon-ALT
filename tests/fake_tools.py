@@ -4,6 +4,7 @@ The synthetic reads carry their true alignment in the read name, so "bwa mem"
 only has to turn it into SAM, and a "BAM" is just SAM text. Logic under test is
 ours (run.sh + scripts/), not the aligner.
 """
+
 import os
 import sys
 
@@ -28,14 +29,15 @@ elif (tool, args[0]) == ("bwa", "mem"):
         print(name[1:].strip(), flag, chrom, pos, 60, cigar, "*", 0, 0, seq, qual, sep="\t")
 elif args[0] == "faidx":
     offset, rows = 0, []
-    for line in open(args[1], "rb"):
-        offset += len(line)
-        if line[:1] == b">":
-            rows.append([line[1:].split()[0].decode(), 0, offset, 0, 0])
-        else:
-            rows[-1][1] += len(line.strip())
-            if not rows[-1][3]:
-                rows[-1][3:] = [len(line.strip()), len(line)]
+    with open(args[1], "rb") as reference:
+        for line in reference:
+            offset += len(line)
+            if line[:1] == b">":
+                rows.append([line[1:].split()[0].decode(), 0, offset, 0, 0])
+            else:
+                rows[-1][1] += len(line.strip())
+                if not rows[-1][3]:
+                    rows[-1][3:] = [len(line.strip()), len(line)]
     with open(args[1] + ".fai", "w", newline="\n") as out:
         out.writelines("\t".join(map(str, r)) + "\n" for r in rows)
 elif args[0] == "sort":

@@ -1,18 +1,12 @@
-#!/usr/bin/env python3
 """Step 03: is the panel BED insert-only, and do reads still contain primers?
 
-For reads of a few samples per group, compare the 5' end of each read with the
-border of its amplicon (best overlap). Offset > 0 = read starts inside:
-
-  median offset ~  0  -> reads are trimmed to the insert and the BED is the insert
-  median offset <= -10 -> reads still contain the primer (BED is insert-only)
-  median offset >= +10 -> the BED is wider than the reads (BED contains primers)
-
-Soft-clipped 5'/3' ends (sequence that does not map) reveal technical sequence
-such as adapters. Output is pooled over samples: nothing per patient.
+Compare aligned read starts with the nearest edge of the best-overlapping
+amplicon. Positive offsets point into the insert. Near-zero offsets support
+trimming but cannot distinguish an insert-only BED from a BED and reads
+that both include primers. Report soft clipping separately for each end.
 """
+
 import argparse
-import csv
 import os
 import subprocess
 import sys
@@ -21,18 +15,25 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
-from hplib import DEFAULT_MAPQ, env_path, parse_cigar, ref_end_of, samtools_cmd
+from hplib import (
+    DEFAULT_MAPQ,
+    env_path,
+    load_samples,
+    parse_cigar,
+    read_bed,
+    ref_end_of,
+    samtools_cmd,
+)
 
-CLIP = 5        # soft clip of >= 5 nt counts as technical/poorly mapping end
-NEAR = 3        # "at the border" = within 3 nt
+CLIP = 5  # soft clip of >= 5 nt counts as technical/poorly mapping end
+NEAR = 3  # "at the border" = within 3 nt
 
 
 def load_panel(path):
     by_chrom = defaultdict(list)
-    for line in open(path):
-        if line.strip() and not line.startswith(("track", "#", "browser")):
-            chrom, start, end, name = line.rstrip("\n").split("\t")[:4]
-            by_chrom[chrom].append((int(start), int(end), name))
+    for fields in read_bed(path):
+        chrom, start, end, name = fields[:4]
+        by_chrom[chrom].append((int(start), int(end), name))
     for items in by_chrom.values():
         items.sort()
     return by_chrom
@@ -62,7 +63,7 @@ def main():
     panel_bed = args.work / "ref/panel.bed"
     panel = load_panel(panel_bed)
     chosen, seen = [], defaultdict(int)
-    for row in csv.DictReader(open(args.work / "samples.tsv"), delimiter="\t"):
+    for row in load_samples(args.work):
         if seen[row["group"]] < args.samples_per_group:
             seen[row["group"]] += 1
             chosen.append(row)
@@ -70,9 +71,17 @@ def main():
     # (group, amplicon) -> lists; pooled over the chosen samples
     data = defaultdict(lambda: {"off5": [], "clip5": 0, "clip3": 0, "n": 0})
     for row in chosen:
-        cmd = samtools_cmd() + ["view", "-F", "0xB04", "-q", str(args.min_mapq),
-                                "-M", "-L", str(panel_bed),
-                                str(args.work / "bam" / f"{row['sample']}.bam")]
+        cmd = samtools_cmd() + [
+            "view",
+            "-F",
+            "0xB04",
+            "-q",
+            str(args.min_mapq),
+            "-M",
+            "-L",
+            str(panel_bed),
+            str(args.work / "bam" / f"{row['sample']}.bam"),
+        ]
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
             for line in proc.stdout:
                 f = line.split("\t", 10)
@@ -100,15 +109,19 @@ def main():
     qc.mkdir(parents=True, exist_ok=True)
     pooled = defaultdict(lambda: [0, 0, 0, 0, 0, []])
     with open(qc / "primer_check_amplicons.tsv", "w", newline="\n") as out:
-        out.write("group\tamplicon_id\tn_reads\tmedian_5p_offset\tfrac_at_border\t"
-                  "frac_beyond_border\tfrac_5p_softclip\tfrac_3p_softclip\n")
+        out.write(
+            "group\tamplicon_id\tn_reads\tmedian_5p_offset\tfrac_at_border\t"
+            "frac_beyond_border\tfrac_5p_softclip\tfrac_3p_softclip\n"
+        )
         for (group, name), d in sorted(data.items()):
             at = sum(abs(x) <= NEAR for x in d["off5"])
             beyond = sum(x < -NEAR for x in d["off5"])
             med = median(d["off5"])
             n = d["n"]
-            out.write(f"{group}\t{name}\t{n}\t{med:g}\t{at / n:.3f}\t{beyond / n:.3f}\t"
-                      f"{d['clip5'] / n:.3f}\t{d['clip3'] / n:.3f}\n")
+            out.write(
+                f"{group}\t{name}\t{n}\t{med:g}\t{at / n:.3f}\t{beyond / n:.3f}\t"
+                f"{d['clip5'] / n:.3f}\t{d['clip3'] / n:.3f}\n"
+            )
             p = pooled[group]
             for i, v in enumerate((n, at, beyond, d["clip5"], d["clip3"])):
                 p[i] += v
@@ -116,13 +129,18 @@ def main():
     lines = [f"samples used: {dict(seen)}"]
     for group, (n, at, beyond, c5, c3, medians) in sorted(pooled.items()):
         med = median(medians)
-        verdict = ("reads trimmed to the insert; BED is insert-only" if abs(med) < 10
-                   else "reads still contain primers; BED is insert-only" if med <= -10
-                   else "BED is wider than the reads: it probably contains primers")
+        verdict = (
+            "reads trimmed to the insert; BED is insert-only"
+            if abs(med) < 10
+            else "reads still contain primers; BED is insert-only"
+            if med <= -10
+            else "BED is wider than the reads: it probably contains primers"
+        )
         lines.append(
             f"{group}: {n} reads, median 5' offset over amplicons {med:g} nt, "
             f"{at / n:.1%} start at the border (+/-{NEAR}), {beyond / n:.1%} beyond it, "
-            f"soft clip >= {CLIP} nt: 5' {c5 / n:.1%}, 3' {c3 / n:.1%} -> {verdict}")
+            f"soft clip >= {CLIP} nt: 5' {c5 / n:.1%}, 3' {c3 / n:.1%} -> {verdict}"
+        )
     if not pooled:
         lines.append("NO READS on the panel: check the alignment")
     text = "\n".join(lines) + "\n"

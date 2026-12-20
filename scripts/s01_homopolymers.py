@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Step 01 (warm-up): homopolymers > 3 nt of the panel + Deliverable A.
 
 Every run of >= 4 identical bases that overlaps an amplicon is taken with its
@@ -14,28 +13,54 @@ full genomic coordinates, de-duplicated (amplicons overlap), and assigned to:
 Deliverable A (Homopolymer_Hotspots.bed) lists -2/-1/+1/+2 nt alleles of every
 main run in the Ion Torrent bedDetail format of Homopolymer_Hotspots_Example.bed.
 """
+
 import argparse
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from hplib import (DELTAS, FLANK_K, MIN_RUN, Fasta, allele_strings, chrom_key,
-                   env_path, hp_id)
+from hplib import (
+    DELTAS,
+    FLANK_K,
+    MIN_RUN,
+    Fasta,
+    allele_strings,
+    chrom_key,
+    env_path,
+    hp_id,
+    read_bed,
+)
 
-FLANK_REPORTED = 10   # flank bases written to the tables
-PAD = 100             # bases read around an amplicon so border runs are complete
-MAIN_COLUMNS = ["rank", "hp_id", "chrom", "start", "end", "base", "length", "gene",
-                "amplicon_id", "edge_distance", "left_flank", "right_flank"]
-EDGE_COLUMNS = ["hp_id", "chrom", "start", "end", "base", "length",
-                "length_in_amplicon", "reason", "gene", "amplicon_id",
-                "left_flank", "right_flank"]
-
-
-def read_bed(path):
-    with open(path) as handle:
-        for line in handle:
-            if line.strip() and not line.startswith(("track", "#", "browser")):
-                yield line.rstrip("\n").split("\t")
+FLANK_REPORTED = 10  # flank bases written to the tables
+PAD = 100  # bases read around an amplicon so border runs are complete
+MAIN_COLUMNS = [
+    "rank",
+    "hp_id",
+    "chrom",
+    "start",
+    "end",
+    "base",
+    "length",
+    "gene",
+    "amplicon_id",
+    "edge_distance",
+    "left_flank",
+    "right_flank",
+]
+EDGE_COLUMNS = [
+    "hp_id",
+    "chrom",
+    "start",
+    "end",
+    "base",
+    "length",
+    "length_in_amplicon",
+    "reason",
+    "gene",
+    "amplicon_id",
+    "left_flank",
+    "right_flank",
+]
 
 
 def amplicon_genes(amplicons, hotspots):
@@ -43,7 +68,7 @@ def amplicon_genes(amplicons, hotspots):
 
     CHPv2 names its amplicons CHP2_<GENE>_<n>, so no external annotation is
     needed. Amplicons without a hotspot get the gene of the nearest CHPv2 row
-    within 50 kb, marked with '~' (same gene in practice: the panel is exonic);
+    within 50 kb, marked with '~' to indicate an inferred assignment;
     otherwise '.'.
     """
     by_chrom = defaultdict(list)
@@ -57,15 +82,16 @@ def amplicon_genes(amplicons, hotspots):
         if inside:
             genes[name] = "/".join(sorted(inside))
             continue
-        near = min(((max(s - end, start - e, 0), g) for s, e, g in by_chrom[chrom]),
-                   default=(None, None))
+        near = min(
+            ((max(s - end, start - e, 0), g) for s, e, g in by_chrom[chrom]), default=(None, None)
+        )
         genes[name] = "~" + near[1] if near[0] is not None and near[0] <= 50_000 else "."
     return genes
 
 
 def find_runs(fasta, amplicons):
     """{(chrom, start, end): run} with the list of amplicons touching each run."""
-    pattern = re.compile(r"([ACGT])\1{%d,}" % (MIN_RUN - 1))
+    pattern = re.compile(rf"([ACGT])\1{{{MIN_RUN - 1},}}")
     runs = {}
     for chrom, a_start, a_end, name in amplicons:
         origin = max(a_start - PAD, 0)
@@ -74,12 +100,19 @@ def find_runs(fasta, amplicons):
             start, end = origin + m.start(), origin + m.end()
             if end <= a_start or start >= a_end:
                 continue
-            run = runs.setdefault((chrom, start, end), {
-                "chrom": chrom, "start": start, "end": end, "base": m.group(1),
-                "length": end - start,
-                "left_flank": fasta.fetch(chrom, start - FLANK_REPORTED, start),
-                "right_flank": fasta.fetch(chrom, end, end + FLANK_REPORTED),
-                "amplicons": []})
+            run = runs.setdefault(
+                (chrom, start, end),
+                {
+                    "chrom": chrom,
+                    "start": start,
+                    "end": end,
+                    "base": m.group(1),
+                    "length": end - start,
+                    "left_flank": fasta.fetch(chrom, start - FLANK_REPORTED, start),
+                    "right_flank": fasta.fetch(chrom, end, end + FLANK_REPORTED),
+                    "amplicons": [],
+                },
+            )
             run["amplicons"].append((name, a_start, a_end))
     return list(runs.values())
 
@@ -89,8 +122,7 @@ def classify(runs, genes):
     for run in runs:
         run["hp_id"] = hp_id(run["chrom"], run["start"], run["base"], run["length"])
         # distance of the run to the amplicon border, best amplicon first
-        dist = {name: min(run["start"] - s, e - run["end"])
-                for name, s, e in run["amplicons"]}
+        dist = {name: min(run["start"] - s, e - run["end"]) for name, s, e in run["amplicons"]}
         usable = [n for n, d in dist.items() if d >= FLANK_K]
         names = usable or list(dist)
         run["amplicon_id"] = ";".join(names)
@@ -99,12 +131,15 @@ def classify(runs, genes):
         if usable:
             main.append(run)
             continue
-        run["reason"] = ("too_close_to_edge" if run["edge_distance"] >= 0
-                         else "cut_by_amplicon_edge")
-        run["length_in_amplicon"] = max(min(run["end"], e) - max(run["start"], s)
-                                        for _, s, e in run["amplicons"])
+        run["reason"] = "too_close_to_edge" if run["edge_distance"] >= 0 else "cut_by_amplicon_edge"
+        run["length_in_amplicon"] = max(
+            min(run["end"], e) - max(run["start"], s) for _, s, e in run["amplicons"]
+        )
         edge.append(run)
-    order = lambda r: (-r["length"], chrom_key(r["chrom"]), r["start"])
+
+    def order(run):
+        return -run["length"], chrom_key(run["chrom"]), run["start"]
+
     main.sort(key=order)
     edge.sort(key=order)
     lengths = sorted({r["length"] for r in main}, reverse=True)
@@ -116,24 +151,35 @@ def classify(runs, genes):
 def write_tsv(path, rows, columns):
     with open(path, "w", newline="\n") as out:
         out.write("\t".join(columns) + "\n")
-        for row in rows:
-            out.write("\t".join(str(row[c]) for c in columns) + "\n")
+        out.writelines("\t".join(str(row[c]) for c in columns) + "\n" for row in rows)
 
 
 def write_deliverable_a(path, runs):
     """Ion Torrent bedDetail: 6 columns, track line as in the example file."""
     with open(path, "w", newline="\n") as out:
-        out.write('track name="Homopolymer_HotSpots" '
-                  'description="Homopolymer_length_variants" type=bedDetail\n')
+        out.write(
+            'track name="Homopolymer_HotSpots" '
+            'description="Homopolymer_length_variants" type=bedDetail\n'
+        )
         for run in sorted(runs, key=lambda r: (chrom_key(r["chrom"]), r["start"])):
             gene = re.split(r"[;/]", run["gene"])[0].lstrip("~")
             label = f"{gene if gene != '.' else 'NA'}_{run['amplicon_id'].split(';')[0]}"
             for delta in DELTAS:
                 ref, obs = allele_strings(run["base"], run["length"], delta)
                 # ANCHOR = reference base immediately before the run
-                out.write("\t".join([
-                    run["chrom"], str(run["start"]), str(run["end"]), run["hp_id"],
-                    f"REF={ref};OBS={obs};ANCHOR={run['left_flank'][-1]}", label]) + "\n")
+                out.write(
+                    "\t".join(
+                        [
+                            run["chrom"],
+                            str(run["start"]),
+                            str(run["end"]),
+                            run["hp_id"],
+                            f"REF={ref};OBS={obs};ANCHOR={run['left_flank'][-1]}",
+                            label,
+                        ]
+                    )
+                    + "\n"
+                )
 
 
 def main():
@@ -147,7 +193,8 @@ def main():
 
     amplicons = [(f[0], int(f[1]), int(f[2]), f[3]) for f in read_bed(args.panel)]
     genes = amplicon_genes(amplicons, list(read_bed(args.hotspots)))
-    main_runs, edge_runs = classify(find_runs(Fasta(args.reference), amplicons), genes)
+    with Fasta(args.reference) as reference:
+        main_runs, edge_runs = classify(find_runs(reference, amplicons), genes)
 
     hp_dir = args.results / "homopolymers"
     out_dir = args.results / "deliverables"
@@ -157,8 +204,10 @@ def main():
     write_tsv(hp_dir / "edge_exceptions.tsv", edge_runs, EDGE_COLUMNS)
     write_deliverable_a(out_dir / "Homopolymer_Hotspots.bed", main_runs)
 
-    print(f"amplicons: {len(amplicons)}; main homopolymers: {len(main_runs)}; "
-          f"edge exceptions: {dict(Counter(r['reason'] for r in edge_runs))}")
+    print(
+        f"amplicons: {len(amplicons)}; main homopolymers: {len(main_runs)}; "
+        f"edge exceptions: {dict(Counter(r['reason'] for r in edge_runs))}"
+    )
     print("main by length:", dict(sorted(Counter(r["length"] for r in main_runs).items())))
     print("main by base:", dict(sorted(Counter(r["base"] for r in main_runs).items())))
 

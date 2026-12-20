@@ -1,25 +1,26 @@
 # Methods: what was done at each step, and why
 
-> Status: matches the full run of 67 samples of 19 December 2026. The ML results use the refreshed classified package.
+> Full cohort run on 19 December 2026. The separate ML analysis uses counts and calls from the same 67 samples.
 
-The principal thresholds are defined in `scripts/hplib.py`, `scripts/call_qc.py` and
-`scripts/s07_call.py`. There is no ground truth, so every rule has a stated reason.
+The principal thresholds are defined in [hplib.py](../scripts/hplib.py),
+[call_qc.py](../scripts/call_qc.py) and [s07_call.py](../scripts/s07_call.py).
+The cohort lacks independently confirmed labels.
 
 **What was decided before and after seeing results.** The thresholds of the first caller (depth,
 alternate reads, allele fraction, adjusted p, strand share, germline bands) were fixed before any result
 was seen. The first full run then gave 12 likely somatic alleles, 11 of them in one tumour (T018).
 After that we added the sample background multiplier, the strand comparison with peer samples, the
 read-quality gap, the lower confidence for alleles also seen off-band in blood, and the three-class
-output. With them, 7 likely somatic alleles remain, 6 of them in T018. These later rules are
+output. With them, 7 somatic candidates remain, 6 of them in T018. These later rules are
 therefore exploratory: they were not tested on independent data.
 
 ## Study design
 
 - The 67 samples are 67 people: 29 blood donors (female cancer patients, non-haematological)
   and 38 tumour donors (male). Equal barcode numbers do not mean the same person.
-- Blood is expected to hold germline variants only. It has two uses here: it shows which
-  length alleles are inherited, and it exposes technical artefacts, because a low-fraction
-  signal in blood should not be a somatic mutation.
+- Blood provides a comparison group for recurrent alleles and technical patterns.
+  A low-fraction signal in blood may reflect artefact or mosaicism. The caller leaves
+  such passing signals outside the three task classes.
 - A tumour without its matched normal cannot prove that a variant is somatic. The detailed label is
   therefore `likely_somatic`. The three-class output uses the task's word `somatic` for the same
   calls, which remain candidates.
@@ -36,9 +37,8 @@ therefore exploratory: they were not tested on independent data.
   Each sample must provide exactly one row per expected run with nonnegative integer counts.
 - Contig names of the reference and both BEDs are compared. If one uses `chr1` and the other
   `1`, the BED copy is renamed, never the reference.
-- The panel has no chrX or chrY amplicon, so the sex difference between the groups does not
-  affect this analysis. The code still treats chrX/chrY in male tumours as haploid (a 50%
-  allele there is reported as `anomalous_haploid`), in case another panel is used.
+- The panel contains no chrX or chrY amplicons. The caller assumes male tumour donors
+  and treats chrX/Y as haploid. Review that assumption before applying it to another cohort.
 
 ## 1. Homopolymers (`s01_homopolymers.py`)
 
@@ -50,12 +50,12 @@ therefore exploratory: they were not tested on independent data.
   - `too_close_to_edge` (19): the run fits, but fewer than 2 bases remain beside it. Reads end at
     the amplicon edge, so a short run cannot be told from a read that stopped early.
 - Gene names come from the CHPv2 file (`CHP2_<GENE>_<n>`) by overlap with the amplicon. They
-  agree with RefSeq for all runs.
+  use the nearest CHPv2 entry within 50 kb when no entry overlaps. The prefix `~` marks this fallback.
 
 ## 2. Alignment (`run.sh align`)
 
 - `bwa mem` against the whole genome, not only the panel. Reads from pseudogenes (for example
-  PTENP1) then align to their true origin instead of creating false variants.
+  PTENP1) can then map outside the panel, reducing the risk of false calls.
 - Only primary alignments with mapping quality of 20 or more are used.
 - Duplicates are not removed: in amplicon sequencing all reads of an amplicon share their ends,
   so duplicate marking would discard nearly everything.
@@ -84,7 +84,7 @@ offset near 0 would also appear if both the reads and the BED contained primers.
 - A read counts only if it covers the run and both flanks and the flanks match the reference.
   Other reads are counted separately (`n_edge`, `n_misaligned`). A read with another base inside
   the run goes to `n_impure`, because substitutions are out of scope.
-- Each read falls into one bin: -2, -1, reference, +1, +2, or a change of more than 2 nt.
+- Each informative read–run measurement falls into one bin, -2, -1, reference, +1, +2, or a change of more than 2 nt.
   Strands are counted separately.
 
 ## 5. Stability and noise (`s05_cohort.py`)
@@ -98,30 +98,30 @@ offset near 0 would also appear if both the reads and the BED contained primers.
   carriers of a real variant. The ranking uses the `noise` mean: otherwise a common harmless
   polymorphism would look like an unstable region.
 - **Carrier-like** = an allele at 30% or more and at least 20 points above the site's baseline
-  (the 20th percentile of the group). The second condition matters for very long runs, where noise
-  alone can reach 30% in every sample. Noise raises all samples; a polymorphism leaves some near 0.
-- **Noise model:** a beta-binomial per homopolymer, allele and group. A plain binomial assumes that
-  all samples have the same error rate, which would turn each poorer library into a "variant".
+  (the 20th percentile of the group). If that baseline reaches 80%, the main caller uses the 30%
+  cutoff alone because the reference allele may be rare. The ML mask always requires both conditions.
+- **Noise model:** a beta-binomial per homopolymer, allele and group. A plain binomial with a fixed mean
+  can underestimate variation between libraries and inflate the number of candidates.
 - We minimise the beta-binomial negative log likelihood by bounded L-BFGS-B with analytic
   derivatives. Failed or nonfinite solutions trigger a bounded Nelder–Mead retry. A second
   failure stops the run. The caller rejects invalid model inputs and nonfinite probabilities
   before multiple-testing correction.
 - **Robust fit:** the 10% of samples with the highest fraction are left out of the first fit, and
-  those compatible with it are taken back. Without this, one strong somatic sample widens the model
-  enough to hide itself; our synthetic test showed exactly that.
+  each iteration reassesses every sample. At most the same number of observations with
+  upper-tail p below 0.0001 are excluded. The fit stops at stable membership or after four refits.
 - Blood and tumour have separate models because their libraries may differ. With fewer than 15 usable
-  samples the model falls back to both groups, then to runs of equal base and length.
+  samples the model pools both groups, then runs of equal base and length. If neither has enough observations, it uses μ = 0.02 and κ = 20.
 - In the full run 3,200 of 3,256 models use their own site and group, 48 use both groups and 8 use a
   fixed vague prior. The 8 belong to NPM1 T13, where no sample reaches 100 informative reads.
 
 ## 6. Population frequency (`s06_gnomad.py`)
 
 - gnomAD v2.1.1, the release on hg19/GRCh37. All 407 runs are queried by public coordinates, so the
-  requests reveal nothing about the patients. Answers are cached in `resources/`.
-- **Only records that pass gnomAD's own filters count as evidence.** gnomAD suffers from the same
-  homopolymer errors: deletion of one T in the 13-T run of NPM1 has a frequency near 30% in exomes,
-  where it fails a filter, but about 4% in genomes. Alleles seen only in filtered records are
-  marked `filtered_only`: neither support nor proof of absence.
+  requests contain no patient data. The step reads `resources/gnomad_cache.json` first and queries only missing sites.
+- For a matching length change, sum allele counts and denominators over exome and genome
+  records with nonzero counts. `gnomad_af_pass` uses only records that pass filtering.
+  `gnomad_af_raw` also includes filtered records. A `filtered_only` result indicates uncertain
+  evidence. `absent` means no matching record was found. `not_checked` means no result was available.
 - Of the 1,628 alleles (407 runs x 4 length changes), 36 have a reliable record, 15 only a filtered one
   and 1,577 none. Only 4 reach a reliable frequency of 0.1%.
 
@@ -143,7 +143,9 @@ subtraction error. Apply Benjamini–Hochberg separately in each group over
 all callable sample–allele tests, including zero counts, before filtering.
 The original regional statistics and fitted model stay available for comparison.
 
-A sample–allele observation passes the candidate filters if all applicable rules hold.
+The first three rules define a candidate. The remaining rules decide whether it passes
+to detailed labelling. The internal column `real` indicates passage through these filters.
+It makes no claim about biological origin.
 
 | Rule | Reason |
 |---|---|
@@ -204,19 +206,19 @@ This shows the effect of modelling the variation between samples.
 | blood | 30-70% / 80%+ | | `germline_het` / `germline_hom` |
 | blood | other | | `blood_lowaf_technical_or_mosaic` |
 | tumour | 30-70% / 80%+ | | `germline_het` / `germline_hom`; confidence `high` if also in blood or gnomAD (0.1%+), else `medium` |
-| tumour | other | germline in blood, or gnomAD 0.1%+ | `germline_offband` (inherited, shifted by copy-number change) |
+| tumour | other | germline in blood, or gnomAD 0.1%+ | `germline_offband` (possible germline allele at an atypical fraction) |
 | tumour | other | noisy site | `noisy_site_unclassified` |
 | tumour | other | gnomAD 0.01-0.1%, or filtered record only | `uncertain_population_evidence` |
 | tumour | other | none of the above and fewer than 15 callable blood samples | `insufficient_blood_coverage` (low confidence) |
 | tumour | other | none of the above and at least 15 callable blood samples | **`likely_somatic`** |
 
-- A callable blood sample has at least 100 informative reads at this run. The new minimum of 15
+- A callable blood sample has at least 100 informative reads at this run. The minimum of 15
   uses the same sample count as the site model as a conservative heuristic. It has not been
   validated as a cutoff for somatic origin. It applies only to otherwise likely somatic calls.
 - The 30-70% band is wider than for substitutions because slippage and amplification bias shift the
   fraction of length alleles.
 - A site is noisy if its median noise is 20% or more, or if at least 2 and at least 5% of blood samples
-  show the allele at a non-germline fraction.
+  have a passing off-band call at the same allele.
 - `likely_somatic` has confidence `high` if the allele is a CHPv2 hotspot at 5% or more, `low` below 5%
   or if gnomAD was not checked, otherwise `medium`.
 
@@ -248,7 +250,7 @@ failure against the strand-specific peer background and stutter. The group total
 `results/variants/noise_summary.tsv`. Noise assignments retain low confidence because the
 mechanism is inferred. Zero alternate reads and insufficient depth supply no examples. Deliverable B
 counts observed samples per group, allele and class, including abstentions.
-The detailed legacy columns overlap these counts. Do not add them together.
+Detailed label counts overlap the task class counts. Do not add them together.
 
 ## Known limits
 

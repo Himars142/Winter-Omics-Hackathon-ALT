@@ -1,8 +1,8 @@
 # Dataset (NDA): raw data, BAMs, anything per-patient
-/data/
+data/
 /mentor/
 /work/
-/results/per_sample/
+
 # Private exports and sample metadata, including unpacked ML bundles
 private/
 per_sample/
@@ -13,11 +13,20 @@ sample_qc.tsv
 counts.tsv
 calls_per_sample.tsv
 rejected_candidates.tsv
+observed_alleles.tsv
+classification.tsv
+sample_summary.tsv
 fastq.json
 inputs.json
 inputs.json.tmp
 [BT][0-9][0-9][0-9].tsv
 *.log
+BioHackathon_ALT_2026/
+blood/
+tumor/
+intermediate/
+
+# Sequencing data and reference indexes
 *.fq
 *.fq.gz
 *.fastq
@@ -30,37 +39,10 @@ inputs.json.tmp
 *.vcf
 *.vcf.gz
 *.bcf
+*.tbi
 *.fasta
 *.fa
 *.zip
-config.env
-__pycache__/
-# Private exports stay ignored even when copied out of work/calls.
-observed_alleles.tsv
-classification.tsv
-sample_summary.tsv
-# hackathon dataset - provided under nda, never commit
-BioHackathon_ALT_2026/
-blood/
-tumor/
-
-# raw and aligned sequencing data, wherever it ends up
-*.fastq
-*.fastq.gz
-*.fq
-*.fq.gz
-*.bam
-*.bai
-*.cram
-*.crai
-*.sam
-*.vcf
-*.vcf.gz
-*.tbi
-
-# reference genome and indexes
-*.fasta
-*.fa
 *.fa.gz
 *.fai
 *.dict
@@ -71,11 +53,9 @@ tumor/
 *.sa
 *.mmi
 
-# per-sample intermediate tables may carry patient-level data
-data/
-intermediate/
-
-# python / env / os
+# Local configuration, environments and caches
+config.env
+.ruff_cache/
 __pycache__/
 *.pyc
 .venv/

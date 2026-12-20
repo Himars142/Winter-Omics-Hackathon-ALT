@@ -1,77 +1,124 @@
-# Runbook: full run on a local computer
+# Running the ALT analysis
 
-For the person or agent who runs the pipeline. Rules first:
+Run commands in Bash from the repository root. Keep the dataset, logs, per-sample
+tables and alignments local. Use the bundled [environment](../environment.yml)
+for the core pipeline. The [ML workflow](../ml_bonus/README.md) has its own environment.
 
-- **NDA.** Never print FASTQ/BAM content, never upload data, never commit `work/` or
-  anything per patient. Logs and tables in `results/` are safe to read.
-- Do not change thresholds after seeing the calls. If one must change, change it in
-  the relevant caller module, note why in `docs/METHODS.md`, and run `bash run.sh cohort gnomad call report`.
+## Set up
 
-## 1. Set up
-
-1. Windows only: install WSL2 (`wsl --install`) and work inside Ubuntu. WSL gets half of
-   the RAM by default; on a 16 GB machine set `memory=12GB` in `%UserProfile%\.wslconfig`.
-   Keep `WORK_DIR` on the Linux disk (`~/work`), not under `/mnt/c`, which is much slower.
-2. Create the environment (README). Check: `bwa 2>&1 | grep Version; samtools --version | head -1`.
-3. `cp config.example.env config.env`, set `DATA_DIR` and `WORK_DIR`.
-
-## 2. Test
-
-1. `python -m unittest discover tests` must end with `OK`.
-2. `SMOKE=1 bash run.sh` must end with `RUN FINISHED`. It builds the bwa index (1-1.5 h,
-   once; the full run reuses it). Its statistics are meaningless with 4 samples.
-
-## 3. Run
+Allow about 25 GB of working space plus the original dataset, and at least 8 GB of free RAM.
+On Windows use WSL2 and keep the working directory on the Linux filesystem.
 
 ```bash
-nohup bash run.sh > /dev/null 2>&1 &     # log: $WORK_DIR/logs/run.log
+conda env create -f environment.yml
+conda activate homopolymers
+python -m unittest discover -s tests
+python tests/validate_panel_noise.py
+```
+
+The unit suite includes an end-to-end test with 35 synthetic samples and simulated
+alignment tools. The separate negative control uses the bundled run coordinates
+and 80 synthetic libraries. It produced zero candidates in 130,240 tests with seed 245.
+
+## Supply inputs
+
+Place the original ZIP in `data/` or supply the extracted directory below it.
+The pipeline looks for a directory containing these entries.
+
+```text
+hg19.fasta
+OncoPanel_Hotspot_210_Designed.bed
+hotspot_region_Ion_AmpliSeq_CHPv2_Hotspots.bed
+blood/
+tumor/
+```
+
+FASTQ filenames must match `*.fastq*` and contain `IonXpress_` followed by a number.
+Each barcode number must be unique within its group. The full run expects 29 blood
+and 38 tumour files. A different cohort requires explicit `EXPECTED_BLOOD` and
+`EXPECTED_TUMOR` settings and a review of the study assumptions.
+
+Defaults are `data/`, `work/` and `results/`. To change paths, copy
+[config.example.env](../config.example.env) to `config.env` and edit it.
+The runner sources that file after reading the environment. A setting in the file
+overrides the corresponding shell variable. Use absolute paths for custom directories.
+A full run writes to `RESULTS_DIR`. Set it to a separate location to preserve the published snapshot.
+
+## Run and resume
+
+```bash
+SMOKE=1 bash run.sh
+bash run.sh
 bash run.sh status
 ```
 
-Each run reads the FASTQs to verify checksums, including when all steps are marked done.
-The first run after upgrading rebuilds BAMs and counts without a matching private manifest.
-The pipeline validates FASTA and BED digests, the output path and required outputs.
-A changed reference triggers a fresh index and alignments. Smoke and full runs share
-`$WORK_DIR/shared/run.lock` and cannot run together. Set `MIN_MAPQ` in `config.env`
-to change the shared mapping-quality threshold (default 20).
-After changing caller code rerun the relevant steps explicitly.
-After changing FASTQs, use `bash run.sh` to rebuild all dependent outputs.
-A failed step and later steps remain pending. Ignore old output files until their steps finish.
+The smoke run tests real BWA and samtools with two samples per group and at most
+50,000 reads each. Its outputs stay under `WORK_DIR/smoke`. The smoke and full runs
+share the unpacked archive, BWA index and lock. Run them sequentially. A first index
+build can take over an hour. The smoke run has too few samples for interpretation.
 
-Full runs stop if sample counts differ from 29 blood and 38 tumour. Check the dataset first.
-For a separately confirmed cohort, set `EXPECTED_BLOOD` and `EXPECTED_TUMOR` in `config.env`
-and update the study description to match.
-
-Alignment takes longest. After an interruption start `bash run.sh` again.
-
-## 4. Check before trusting the results
-
-| Look at | Expect | If not |
+| Step | Code | Output |
 |---|---|---|
-| `results/qc/naming_check.txt` | `names consistent`, 29 blood + 38 tumor, no chrX/chrY | fix the inputs |
-| output of step `homopolymers` | 407 main, 41 edge exceptions (22 cut, 19 too close) | wrong panel BED or reference |
-| `results/qc/primer_check.txt` | BED is insert-only | if it says the BED contains primers: tell the mentor, edge homopolymers are unreliable |
-| `results/qc/sample_qc_summary.tsv` | `fwd_frac` near 0.5, most sites callable | if reads come from one strand only, the both-strands rule rejects everything: report it |
-| `results/cohort/noise_model.tsv`, column `source` | mostly `site_group` | many `prior`: depth too low |
-| `n_misaligned` in `work/counts` | small against the informative reads | flanks fail to align: inspect these sites |
-| germline calls | similar frequency in blood, tumour and gnomAD | a label with many tumours and no blood is a batch effect, not biology |
-| `work/calls/rejected_candidates.tsv` | a recorded reason for every rejection | investigate missing strand or depth evidence |
-| `work/calls/sample_summary.tsv` | review flags for unusual burden or shared signals | check run and library metadata before interpreting flagged calls |
+| `data` | [prepare](../scripts/s00_prepare.py) | Input manifests, harmonised BEDs and private sample sheet |
+| `index`, `align` | [runner](../run.sh) | Shared BWA index and sorted, indexed BAMs |
+| `homopolymers` | [find runs](../scripts/s01_homopolymers.py) | Ranked runs, exceptions and hotspot BED |
+| `primers` | [primer check](../scripts/s03_primer_check.py) | Read starts relative to amplicon edges |
+| `count` | [count reads](../scripts/s04_count.py) | Private counts by sample, run, strand and length change |
+| `cohort` | [cohort statistics](../scripts/s05_cohort.py) | Site ranking, background parameters and site features and targets |
+| `gnomad` | [population lookup](../scripts/s06_gnomad.py) | Cached frequencies and lookup status |
+| `call` | [caller](../scripts/s07_call.py) and [quality checks](../scripts/call_qc.py) | Cohort statistics, class summaries and private evidence |
+| `report` | [summary](../scripts/s08_report.py) | Generated Markdown and figures 1–3 |
 
-## 5. Finish
+[Shared functions](../scripts/hplib.py) handle read measurement, model fitting and label rules.
 
-1. Read `results/report/auto_summary.md`, then replace every `TODO` in `docs/REPORT.md`.
-   Key calls may name a sample by its pseudonymous id ("T007, allele fraction 20%", from
-   `work/calls/calls_per_sample.tsv`). Never use FASTQ file names, and do not commit the table itself.
-2. Optional: load `results/deliverables/Homopolymer_Hotspots.bed` into Ion Reporter.
-3. Commit `results/`, `resources/` and `docs/`. Check `git status` first: no file from `work/` or `data/`.
+Run `bash run.sh` again after an interruption. Check `WORK_DIR/logs/run.log` for failures.
+The runner verifies FASTQ, FASTA and BED checksums before using cached results.
+A changed reference requires a fresh index and alignments. To replace a ZIP, use a
+fresh working directory so an earlier extracted copy cannot take precedence.
+
+Code changes require an explicit rerun. Named steps clear downstream completion
+markers. Include each dependent step in order or run `bash run.sh` afterward.
+For example, use `bash run.sh call report` after editing only the caller.
+An explicit `count` rerun discards cached counts. A normal resume keeps completed samples.
+
+## Check the run
+
+- Verify the naming report and the expected sample counts in `results/qc/naming_check.txt`.
+- Expect 407 eligible runs and 41 edge exceptions for this reference and panel.
+- Review `primer_check.txt` and `sample_qc_summary.tsv` under `results/qc/`.
+  A median start near the border supports trimming but cannot settle primer status.
+- Inspect `results/cohort/noise_model.tsv`. The published run used 3,200 site and group
+  fits, 48 fits pooling groups and 8 fixed priors.
+- Inspect `WORK_DIR/calls/rejected_candidates.tsv` for filter failures and
+  `sample_summary.tsv` for review flags. Keep these files private.
+
+## Optional checks
+
+After the full run, generate additional evidence for the written report.
+These scripts read exported variables and do not source `config.env` themselves.
+
+```bash
+if [ -f config.env ]; then source config.env; fi
+export WORK_DIR RESULTS_DIR
+python scripts/evidence_figures.py
+python scripts/library_check.py
+```
+
+[Evidence figures](../scripts/evidence_figures.py) writes the filter counts and figures 4–5.
+[Library review](../scripts/library_check.py) uses the indexed BAMs and writes
+`results/qc/library_check.txt`. Its read subsample uses MAPQ 20. Both checks assume
+the study's barcode structure. Neither changes class assignments.
+
+Review [the generated summary](../results/report/auto_summary.md) before updating
+[the written report](REPORT.md). The narrative, optional checks and ML results are
+separate from the core run and can become stale.
 
 ## Troubleshooting
 
-| Symptom | Fix |
+| Symptom | Action |
 |---|---|
-| `bwa` is killed | not enough RAM: close programs, lower `THREADS`, raise the WSL memory limit |
-| `another run.sh is active`, but none is | delete the folder named in the message |
-| `broken BAM` | disk full? free space, run again |
-| gnomAD not reachable | the run goes on, alleles are marked `not_checked`; later `bash run.sh gnomad call report` |
-| step `call` after changing code | `bash run.sh call report`; alignment and counts are kept |
+| BWA stops or the system kills it | Check available RAM and lower `THREADS` for alignment. |
+| `another run.sh is active` | Check for both smoke and full runs. Remove a stale lock directory only after confirming neither is running. |
+| `broken BAM` | Check free disk space and the sample log, then resume. |
+| gnomAD unavailable | Missing entries receive `not_checked`. Retry with `bash run.sh gnomad call report`. |
+| A step requires an earlier step | Run `bash run.sh` to finish pending dependencies. |
